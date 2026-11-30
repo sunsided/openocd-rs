@@ -164,10 +164,7 @@ impl Fake {
 
     /// Connects to the address in `rest`, for example `extended-remote "127.0.0.1:3333"`.
     fn connect(&mut self, token: &str, rest: &str) -> Vec<String> {
-        let address = rest
-            .strip_prefix("extended-remote ")
-            .unwrap_or(rest)
-            .trim_matches('"');
+        let address = rest.strip_prefix("extended-remote ").unwrap_or(rest);
         let connection = address.to_socket_addrs().and_then(|mut addresses| {
             let address = addresses
                 .next()

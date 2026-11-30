@@ -74,10 +74,12 @@ impl DebugAdapter<'_> {
         }
     }
 
-    /// Detaches GDB from the target.
+    /// Detaches GDB from the target and lets the target run.
     ///
     /// GDB refuses `-target-detach` while the target runs (observed with GDB 17.1). The
-    /// target is thus halted first.
+    /// target is thus halted first. OpenOCD does not resume a target when GDB detaches
+    /// (observed on OpenOCD 0.12.0 with a SAMD21). Thus `monitor resume` comes before the
+    /// detach: GDB still sees a stopped target and accepts the detach.
     ///
     /// # Errors
     ///
@@ -88,6 +90,7 @@ impl DebugAdapter<'_> {
             self.wait_stop().await?;
         }
 
+        self.console("monitor resume").await?;
         self.execute("-target-detach").await.map(drop)
     }
 
