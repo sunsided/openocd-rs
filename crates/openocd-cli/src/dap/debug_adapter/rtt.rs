@@ -9,7 +9,8 @@
 //! OpenOCD 0.12.0 searches the control block once for each `rtt start`, and a search that
 //! fails does not repeat (from `rtt_start` in `src/rtt/rtt.c`). After a reset the firmware
 //! has not yet written the control block. Thus the thread sends `rtt start` again, at
-//! most [`START_ATTEMPTS`] times, [`START_INTERVAL`] after the end of each search. A
+//! most [`START_ATTEMPTS`] times, [`START_INTERVAL`] after the end of each search, and
+//! not while the target is halted. A
 //! failed search of 32 KiB took 4.6 s with a CMSIS-DAP adapter on a SAMD21 (observed),
 //! thus a small search range is better.
 //!
@@ -97,12 +98,23 @@ impl DebugAdapter<'_> {
         let mut client = instance.client().await?;
 
         client.rtt_setup(rtt.address, rtt.size, &rtt.id).await?;
-        instance.at_close("rtt stop".to_owned());
+        let ports = rtt
+            .channels
+            .iter()
+            .map(server_port)
+            .collect::<Result<Vec<_>, _>>()?;
 
-        for channel in &rtt.channels {
-            let port = server_port(channel)?;
+        // The server stops come before `rtt stop`: the end sends the commands in this
+        // sequence and stops at the first failure. OpenOCD accepts
+        // `rtt server stop` also for a port without a server (observed).
+        for port in &ports {
             // The same command text as `Client::rtt_server_stop` sends.
             instance.at_close(format!("rtt server stop {port}"));
+        }
+
+        instance.at_close("rtt stop".to_owned());
+
+        for (channel, port) in rtt.channels.iter().zip(ports) {
             client.rtt_server_start(port, channel.channel).await?;
 
             spawn_reader(
@@ -243,6 +255,10 @@ fn spawn_starter(address: String, limit: Duration, queue: Sender<Input>) -> Resu
 /// Sends `rtt start` until `rtt channellist` succeeds, at most [`START_ATTEMPTS`] times.
 /// Returns `true` when OpenOCD has the control block.
 ///
+/// A search after a failed one waits while the target is halted, because a halted
+/// firmware does not write the control block: the DAP client can stay at the entry stop
+/// for a long time. The wait ends when the connection ends.
+///
 /// # Errors
 ///
 /// A [`Failure`] when the connection or `rtt start` fails, or a command takes longer
@@ -256,6 +272,7 @@ async fn search(address: &str, limit: Duration) -> Result<bool, Failure> {
     for attempt in 0..START_ATTEMPTS {
         if attempt > 0 {
             Timer::after(START_INTERVAL).await;
+            wait_while_halted(&mut client, limit).await?;
         }
 
         limited(Some(limit), async { Ok(client.rtt_start().await?) }).await?;
@@ -266,6 +283,32 @@ async fn search(address: &str, limit: Duration) -> Result<bool, Failure> {
     }
 
     Ok(false)
+}
+
+/// Waits while `[target current] curstate` is `halted`. Another reply, also a failure of
+/// the command, ends the wait.
+///
+/// # Errors
+///
+/// A [`Failure`] when the command takes longer than `limit`, or the connection fails.
+async fn wait_while_halted<S>(client: &mut Client<S>, limit: Duration) -> Result<(), Failure>
+where
+    S: futures_lite::AsyncRead + futures_lite::AsyncWrite + Unpin,
+{
+    loop {
+        let state = limited(Some(limit), async {
+            Ok(client.tcl().execute("[target current] curstate").await)
+        })
+        .await?;
+
+        match state {
+            Ok(state) if state.trim() == "halted" => {
+                Timer::after(START_INTERVAL).await;
+            }
+            Err(openocd::tcl::Error::Io(source)) => return Err(source.into()),
+            Ok(_) | Err(_) => return Ok(()),
+        }
+    }
 }
 
 /// Makes the input for a message of the debug adapter in the debug console.

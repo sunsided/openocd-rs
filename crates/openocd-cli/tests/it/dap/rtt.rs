@@ -188,3 +188,38 @@ fn launch_sets_up_rtt_in_the_session() {
     dap.success("disconnect", &json!({}));
     assert_eq!(dap.wait(), Some(0), "{}", dap.stderr());
 }
+
+/// After a failed search, no search follows while the target is halted.
+#[test]
+fn no_search_while_halted() {
+    let port = rtt_server(&[]);
+    let start = format!("rtt server start {port} 0");
+    let tcl = Server::start(
+        Script::new()
+            .reply(SETUP, "")
+            .reply(&start, "")
+            .reply("rtt start", "")
+            .failure("rtt channellist", -4, "rtt: Control block not available")
+            .reply("[target current] curstate", "halted")
+            .reply("rtt stop", "")
+            .reply(&format!("rtt server stop {port}"), ""),
+    );
+    let (mut dap, _listener) = attach_with_rtt(&tcl, port);
+
+    super::super::tool::wait_until("two state queries", || {
+        tcl.requests()
+            .iter()
+            .filter(|request| request.contains("curstate"))
+            .count()
+            >= 2
+    });
+
+    let starts = tcl
+        .requests()
+        .iter()
+        .filter(|request| *request == "rtt start")
+        .count();
+    assert_eq!(starts, 1, "{:?}", tcl.requests());
+    dap.success("disconnect", &json!({}));
+    assert_eq!(dap.wait(), Some(0), "{}", dap.stderr());
+}

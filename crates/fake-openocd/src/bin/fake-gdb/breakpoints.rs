@@ -80,7 +80,7 @@ impl Breakpoints {
     }
 
     /// Answers `-break-delete` with the numbers `words`. The error text for an unknown
-    /// number is from the GDB source, not observed.
+    /// number is not checked: neither observed nor read in the GDB source.
     pub fn delete(&mut self, token: &str, words: &[String]) -> String {
         for word in words {
             let number = word.parse::<u64>().ok();

@@ -7,8 +7,9 @@
 //! GDB 17.1), thus the requests need a halted target.
 //!
 //! `writeMemory` changes the target. The debug adapter sends it only when the DAP client
-//! sends the request. GDB refuses a write into a flash region of the memory map of
-//! OpenOCD; this text is from the GDB source, not observed.
+//! sends the request. GDB is expected to refuse a write into a flash region of the
+//! memory map of OpenOCD; this is not checked, because a write to the flash of the test
+//! board was not permitted.
 //!
 //! The sizes have limits. [`MAX_MEMORY`] bounds one read and one write: OpenOCD with a
 //! CMSIS-DAP adapter read about 7 KiB/s (observed on a SAMD21), and one request must end

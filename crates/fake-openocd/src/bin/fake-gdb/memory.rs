@@ -46,7 +46,7 @@ impl Memory {
     /// Returns the result of `-data-read-memory-bytes` for `count` bytes at `address`.
     ///
     /// Each region in the range gives one block, as GDB 17.1 gives them (observed). The
-    /// error text for no readable byte is from the GDB source, not observed.
+    /// error text for no readable byte is not checked: neither observed nor read in the GDB source.
     pub fn read(&self, token: &str, address: u64, count: u64) -> String {
         let end = address.saturating_add(count);
         let mut blocks = Vec::new();
@@ -73,8 +73,8 @@ impl Memory {
 
     /// Writes `bytes` at `address` for `-data-write-memory-bytes`.
     ///
-    /// The flash refusal is from the GDB source (`memory_xfer_partial_1`), not observed:
-    /// a write to a flash region of the memory map fails.
+    /// A write to a flash region of the memory map fails. The text of that refusal is not
+    /// checked: neither observed nor read in the GDB source.
     pub fn write(&mut self, token: &str, address: u64, bytes: &[u8]) -> String {
         let end = address.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
 

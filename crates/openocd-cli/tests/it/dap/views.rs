@@ -171,8 +171,7 @@ fn too_many_hardware_breakpoints() {
     assert_eq!(stop["reason"], "exception", "{stop}");
     assert_eq!(stop["text"], "Command aborted.", "{stop}");
     dap.success("stackTrace", &json!({ "threadId": 1 }));
-    assert_eq!(dap.success("disconnect", &json!({})), Value::Null);
-    dap.wait_stderr(r#"-interpreter-exec console "monitor rbp all""#);
+    assert_eq!(dap.close_input(), Some(0));
 }
 
 /// With a breakpoint at the program counter, GDB steps over it, cannot insert the
@@ -406,5 +405,27 @@ fn capabilities_of_the_views() {
     ] {
         assert_eq!(capabilities[capability], true, "{capability}");
     }
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// A DAP client that counts lines from 0 sends line 11 for line 12 of GDB and gets the
+/// line of GDB minus 1 back.
+#[test]
+fn breakpoint_lines_follow_the_client_base() {
+    let (_listener, address) = super::gdb_port();
+    let mut dap = Dap::fake(&[]);
+    dap.success(
+        "initialize",
+        &json!({ "adapterID": "ocdctl", "linesStartAt1": false }),
+    );
+    dap.success("attach", &json!({ "gdbAddress": address }));
+
+    let body = dap.success(
+        "setBreakpoints",
+        &json!({ "source": { "path": "/src/main.c" }, "breakpoints": [{ "line": 11 }] }),
+    );
+
+    assert_eq!(body["breakpoints"][0]["line"], 11, "{body}");
+    dap.wait_stderr(r#"-break-insert --source "/src/main.c" --line 12"#);
     assert_eq!(dap.close_input(), Some(0));
 }

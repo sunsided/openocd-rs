@@ -304,7 +304,8 @@ OpenOCD for each channel (`rtt server start`) and reads the TCP stream of each s
 
 OpenOCD searches the control block once at each `rtt start`. After a reset the firmware
 has not yet written it. Thus the debug adapter sends `rtt start` up to 10 times, one
-second after the end of each search, until OpenOCD has the control block. A search is
+second after the end of each search, until OpenOCD has the control block. After a failed
+search, the next one waits while the target is halted, for example at the entry stop. A search is
 slow: 32 KiB took 4.6 seconds with a CMSIS-DAP adapter on a SAMD21. Give a small range,
 for example the address of `_SEGGER_RTT` from the map file and a size of 16. The debug
 console shows when OpenOCD found the control block, and the reason of a failure. A
@@ -357,10 +358,7 @@ hardware breakpoints (4 on a SAMD21), and one function can have more than one lo
 GDB inserts the breakpoints when the target resumes. With too many, GDB does not resume
 the target, or stops it after one step over the breakpoint at the program counter: the
 DAP client gets an `output` event with the reason and a `stopped` event with the reason
-`exception`, and the GDB log on the standard error names the breakpoint. After such a
-failure, GDB can leave hardware breakpoints in OpenOCD (observed on a SAMD21). Thus
-`disconnect` removes all breakpoints of OpenOCD (`monitor rbp all`) before it lets the
-target run, also breakpoints that another client of that OpenOCD set. GDB refuses to
+`exception`, and the GDB log on the standard error names the breakpoint. GDB refuses to
 change breakpoints while the target runs. The debug adapter then halts the target,
 changes the breakpoints and lets the target run again, without a `stopped` event.
 
@@ -378,8 +376,8 @@ takes expressions, not GDB commands. Use `setVariable` to change a value.
 A memory reference is an address: `0x` and hexadecimal digits, or decimal digits. The
 memory requests and `disassemble` need a halted target, because GDB refuses them while the
 target runs. `writeMemory` changes the target memory. The debug adapter writes only when
-the DAP client sends the request. GDB refuses writes to a flash region of the memory map
-that OpenOCD gives. A memory read with a CMSIS-DAP adapter can be slow (about 7 KiB/s on a
+the DAP client sends the request. Do not write to flash with it: GDB is expected to refuse
+writes to a flash region of the memory map that OpenOCD gives, but this is not checked. A memory read with a CMSIS-DAP adapter can be slow (about 7 KiB/s on a
 SAMD21), thus a large read can need a larger `--timeout`. `disassemble` estimates the start
 of the instructions before the address with 4 bytes for each instruction. On a target with
 instructions of different lengths, the first instructions of such a window can be wrong.
