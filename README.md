@@ -10,7 +10,7 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 
 | Crate | Purpose | State |
 |---|---|---|
-| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable, not published yet |
+| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable; crates.io has 0.1.0 with the Tcl-RPC client only |
 | [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl` | Not published yet |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
@@ -34,7 +34,7 @@ has the commands, the JSON output and the exit codes.
 
 ## Getting started
 
-Add the crate with the features that you need. The crate is not on crates.io yet:
+Add the crate with the features that you need. Version 0.1.0 on crates.io has the Tcl-RPC client only, so use the Git repository for the rest:
 
 ```toml
 [dependencies]
