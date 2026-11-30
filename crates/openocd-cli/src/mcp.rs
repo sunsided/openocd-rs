@@ -35,9 +35,9 @@
 //! # Output
 //!
 //! The standard output has only protocol messages. The log of a session goes to the
-//! standard error, with `-v`. A failure before the server starts, for example an OpenOCD
-//! that does not start, goes to the standard error and gives the exit code of the
-//! command line.
+//! standard error, with `-v`. A failure to get the OpenOCD instance, for example an
+//! OpenOCD that does not start, goes to the standard error and ends the server with the
+//! exit code of the command line.
 //!
 //! # End
 //!
