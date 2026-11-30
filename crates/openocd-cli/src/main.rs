@@ -30,7 +30,7 @@ use std::process::ExitCode;
 
 use clap::{ArgMatches, CommandFactory, FromArgMatches};
 
-use crate::cli::{Cli, Command, Online, Options, Plan};
+use crate::cli::{Cli, Command, Offline, Online, Options, Plan};
 use crate::failure::{Failure, Kind};
 use crate::instance::{Instance, Setup, limited};
 use crate::interrupt::Interrupt;
@@ -76,6 +76,9 @@ fn usage_exit(error: &clap::Error) -> ExitCode {
 /// The [`Failure`] of the command or of the session.
 fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> {
     match &cli.command {
+        Command::Offline(Offline::Configs(arguments)) => {
+            commands::discovery::configs(arguments, &cli.options, output)
+        }
         Command::Online(command) => {
             let plan = Plan::new(matches, cli.options.attach.as_deref())?;
             let setup = Setup {

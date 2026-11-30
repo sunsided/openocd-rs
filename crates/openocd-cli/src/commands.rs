@@ -1,5 +1,6 @@
 //! The commands of the tool. Each group of commands has its own module.
 
+pub mod discovery;
 pub mod flash;
 pub mod rpc;
 pub mod run_control;
@@ -28,6 +29,8 @@ pub async fn run(command: &Online, instance: &Instance, output: &Output) -> Resu
         Online::Step(arguments) => run_control::step(instance, output, arguments).await,
         Online::Reset(arguments) => run_control::reset(instance, output, arguments).await,
         Online::Flash(arguments) => flash::run(instance, output, arguments).await,
+        Online::Adapters => discovery::adapters(instance, output).await,
+        Online::Transports => discovery::transports(instance, output).await,
         Online::Rpc(arguments) => rpc::run(instance, output, arguments).await,
     }
 }

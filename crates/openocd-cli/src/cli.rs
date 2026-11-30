@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use clap::{ArgMatches, Args, Parser, Subcommand};
 
-use crate::commands::{flash, rpc, run_control};
+use crate::commands::{discovery, flash, rpc, run_control};
 use crate::failure::{Failure, Kind};
 
 /// The environment variable with the address of a running OpenOCD.
@@ -118,6 +118,10 @@ pub enum Command {
     /// The commands that talk to an OpenOCD instance.
     #[command(flatten)]
     Online(Online),
+
+    /// The commands that need no OpenOCD instance.
+    #[command(flatten)]
+    Offline(Offline),
 }
 
 /// The commands that talk to an OpenOCD instance.
@@ -149,8 +153,26 @@ pub enum Online {
     /// that the image does not touch keep their contents. `flash banks` does not write.
     Flash(flash::FlashArgs),
 
+    /// List the adapter drivers that this build of OpenOCD has
+    Adapters,
+
+    /// List the transports that this build of OpenOCD has
+    Transports,
+
     /// Run one Tcl command in OpenOCD and print its reply
     Rpc(rpc::RpcArgs),
+}
+
+/// The commands that need no OpenOCD instance.
+#[derive(Debug, Subcommand)]
+pub enum Offline {
+    /// List the config scripts that OpenOCD can find on this computer
+    ///
+    /// The command reads the script directories itself and needs no OpenOCD. The search
+    /// path is the path of the OpenOCD binary: the -s directories, then the directories
+    /// from the environment, then the directories next to the binary. --openocd selects
+    /// the binary.
+    Configs(discovery::ConfigsArgs),
 }
 
 /// One `-f` or `-c` option. OpenOCD runs them in the sequence of the command line.
