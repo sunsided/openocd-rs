@@ -83,6 +83,14 @@ in the log and Tcl-RPC frames. Its integration tests are the lifecycle tests of
 because Cargo gives the path of a binary only to the integration tests of the package that
 owns the binary.
 
+The end-to-end tests of `ocdctl` are in `crates/openocd-cli/tests/it`. Each test runs the
+built binary. For an attached instance, a test starts a scripted Tcl-RPC server
+(`server.rs`). For a session, the tests use `fake-openocd`. They look for it next to the
+`ocdctl` binary, so run them with `--workspace`, as `task test` does. Never send `halt`,
+`resume`, `step` or `reset` to a real OpenOCD in a test. The ignored tests in `live.rs`
+use a real OpenOCD with the dummy adapter: they start `openocd` themselves, and they
+attach to the instance at `OPENOCD_TCL_ADDR`.
+
 ## Code style
 
 - Every item has a doc comment. This includes private items.

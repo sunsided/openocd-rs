@@ -12,6 +12,7 @@
 //! | `fake env NAME` | the value of the environment variable `NAME` | |
 //! | `fake log TEXT` | empty | writes `TEXT` as one line to the log |
 //! | `fake grandchild` | the port of the new process | starts a process that never ends |
+//! | `fake hang` | none | the request never gets a reply |
 
 use std::env;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -58,6 +59,10 @@ fn connection(mut stream: TcpStream, context: &Context) {
 
         let command = String::from_utf8_lossy(&request).into_owned();
         request.clear();
+
+        if command == "fake hang" {
+            continue;
+        }
 
         let mut reply = reply_to(&command, context).into_bytes();
         reply.push(TERMINATOR);
