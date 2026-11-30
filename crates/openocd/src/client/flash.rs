@@ -327,6 +327,28 @@ mod tests {
                              {name {ext flash} driver cfi base 2415919104 size 0 bus_width 2 \
                              chip_width 2 target stm32f1x.cpu extra new}";
 
+    /// Reads the `flash list` reply of a real target: an Arduino MKR WiFi 1010
+    /// (SAMD21G18A) through a CMSIS-DAP adapter, OpenOCD 0.12.0, after `flash probe 0`.
+    #[test]
+    fn flash_banks_of_a_samd21() {
+        let reply = include_str!("fixtures/samd21/flash_list.txt");
+
+        let banks = parse_banks(reply.trim_end()).unwrap();
+
+        assert_eq!(
+            banks,
+            [FlashBank {
+                name: "at91samd.flash".to_owned(),
+                driver: "at91samd".to_owned(),
+                base: 0,
+                size: 256 * 1024,
+                bus_width: 1,
+                chip_width: 1,
+                target: "at91samd.cpu".to_owned(),
+            }]
+        );
+    }
+
     /// Each key of an entry is read, and an unknown key is ignored.
     #[test]
     fn flash_banks_from_list() {
