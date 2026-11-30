@@ -297,6 +297,7 @@ mod tests {
                 ),
                 "{reply}"
             );
+            assert_sent(client, &["reg"]);
         }
     }
 
@@ -338,6 +339,7 @@ mod tests {
                 ),
                 "{reply}"
             );
+            assert_sent(client, &["get_reg \"pc\""]);
         }
     }
 
@@ -357,6 +359,7 @@ mod tests {
             block_on(client.write_register("pc", 0)),
             Err(Error::Command { code: 1, .. })
         ));
+        assert_sent(client, &["get_reg \"pc\"", "set_reg \"pc 0x0\""]);
     }
 
     /// The write command carries one pair with the value in hexadecimal.

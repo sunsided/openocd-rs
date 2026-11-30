@@ -211,7 +211,8 @@ mod tests {
             block_on(raw(&mut client)),
             Err(Error::NoDetail { code: -4 })
         ));
-        assert!(!client.into_inner().is_poisoned());
+        assert!(!client.tcl().is_poisoned());
+        assert_sent(client, &["adapter speed", "adapter speed"]);
     }
 
     /// A reply that is not a Tcl list gives the unexpected-reply error with the raw text.
@@ -224,6 +225,7 @@ mod tests {
             Err(Error::UnexpectedReply { command, reply })
                 if command == "target names" && reply == "{open"
         ));
+        assert_sent(client, &["target names"]);
     }
 
     /// A connection failure is wrapped and not classified.
@@ -235,5 +237,6 @@ mod tests {
             block_on(client.version()),
             Err(Error::Tcl(crate::tcl::Error::Disconnected))
         ));
+        assert_sent(client, &["version"]);
     }
 }

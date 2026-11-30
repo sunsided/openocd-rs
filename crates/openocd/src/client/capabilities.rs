@@ -188,14 +188,8 @@ fn probe_command() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{assert_sent, block_on, scripted};
+    use super::super::testing::{PROBE, assert_sent, block_on, scripted};
     use super::*;
-
-    /// The probe command, written out. The tests compare the wire bytes with this text.
-    const PROBE: &str = "list [info commands {read_memory}] [info commands {write_memory}] \
-                         [info commands {get_reg}] [info commands {set_reg}] \
-                         [info commands {rtt setup}] [info commands {rtt server start}] \
-                         [info commands {flash write_image}] [info commands {services}]";
 
     /// The reply of OpenOCD 0.12.0 with a `testee` target, as observed.
     const WITH_TARGET: &str =
@@ -237,6 +231,7 @@ mod tests {
         assert!(!capabilities.read_memory);
         assert!(!capabilities.get_reg);
         assert!(capabilities.rtt_server);
+        assert_sent(client, &[PROBE]);
     }
 
     /// The second call sends nothing. An explicit probe sends the request again.
@@ -268,6 +263,7 @@ mod tests {
                 "{reply}"
             );
             assert!(client.capabilities.is_none());
+            assert_sent(client, &[PROBE]);
         }
     }
 

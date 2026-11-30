@@ -220,6 +220,7 @@ mod tests {
                 ),
                 "{reply:?}"
             );
+            assert_sent(client, &["adapter list"]);
         }
 
         for reply in ["0 ", "0 jtag\n", "0 Transports:\n\ttwo words\n"] {
@@ -232,6 +233,7 @@ mod tests {
                 ),
                 "{reply:?}"
             );
+            assert_sent(client, &["transport list"]);
         }
     }
 

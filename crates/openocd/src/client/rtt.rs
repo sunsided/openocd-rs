@@ -245,7 +245,7 @@ fn parse_channel(entry: &str) -> Option<RttChannel> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{all, assert_sent, block_on, none, scripted};
+    use super::super::testing::{PROBE, all, assert_sent, block_on, none, scripted};
     use super::*;
 
     /// A port for the tests.
@@ -328,6 +328,7 @@ mod tests {
                 ),
                 "{reply}"
             );
+            assert_sent(client, &["rtt channellist"]);
         }
     }
 
@@ -350,6 +351,7 @@ mod tests {
             block_on(client.rtt_channels()),
             Err(Error::Command { code: -4, .. })
         ));
+        assert_sent(client, &["rtt start", "rtt channellist"]);
     }
 
     /// The server commands carry the port and the channel number. Observed replies.
@@ -415,5 +417,6 @@ mod tests {
             Err(Error::Unsupported { .. })
         ));
         block_on(client.rtt_server_start(PORT, 1)).unwrap();
+        assert_sent(client, &[PROBE, "rtt server start 9090 1"]);
     }
 }

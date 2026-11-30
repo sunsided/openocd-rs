@@ -62,6 +62,15 @@ pub(crate) fn none() -> Capabilities {
     }
 }
 
+/// The capability probe command, written out.
+///
+/// The tests compare the wire bytes with this text and not with the output of the code
+/// that builds the command.
+pub(crate) const PROBE: &str = "list [info commands {read_memory}] [info commands {write_memory}] \
+                                [info commands {get_reg}] [info commands {set_reg}] \
+                                [info commands {rtt setup}] [info commands {rtt server start}] \
+                                [info commands {flash write_image}] [info commands {services}]";
+
 /// Builds the request bytes for `command`, as `TclClient::execute` must send them.
 ///
 /// This function repeats the format of `tcl/wrap.rs` on purpose. Thus a test compares the

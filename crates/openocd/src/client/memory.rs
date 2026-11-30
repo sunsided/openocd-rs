@@ -275,7 +275,7 @@ fn parse_dump(reply: &str) -> Option<Vec<u64>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{all, assert_sent, block_on, none, scripted};
+    use super::super::testing::{PROBE, all, assert_sent, block_on, none, scripted};
     use super::*;
 
     /// A `read_memory` reply as the source builds it: `0x%llx` values in a Tcl list.
@@ -344,6 +344,7 @@ mod tests {
                 ),
                 "{reply}"
             );
+            assert_sent(client, &["read_memory 0x0 8 2"]);
         }
     }
 
@@ -356,6 +357,7 @@ mod tests {
             block_on(client.read_memory(0, Width::Bits32, 1)),
             Err(Error::Command { code: 1, message }) if message == "read_memory: failed to read memory"
         ));
+        assert_sent(client, &["read_memory 0x0 32 1"]);
     }
 
     /// Without `read_memory`, the `md` command is sent and its lines are read. The
@@ -412,6 +414,7 @@ mod tests {
                 ),
                 "{reply}"
             );
+            assert_sent(client, &["mdw 0x0 1"]);
         }
 
         let mut client = scripted(none(), &["-4 "]);
@@ -419,6 +422,7 @@ mod tests {
             block_on(client.read_memory(0, Width::Bits32, 2)),
             Err(Error::NoDetail { code: -4 })
         ));
+        assert_sent(client, &["mdw 0x0 2"]);
     }
 
     /// The probe runs one time before the first memory request.
@@ -442,10 +446,10 @@ mod tests {
             [2]
         );
 
-        let written = client.into_inner().into_inner().written;
-        let text = String::from_utf8(written).unwrap();
-        assert_eq!(text.matches("info commands").count(), 8, "{text}");
-        assert_eq!(text.matches("read_memory 0x").count(), 2, "{text}");
+        assert_sent(
+            client,
+            &[PROBE, "read_memory 0x0 8 1", "read_memory 0x1 8 1"],
+        );
     }
 
     /// The write command carries each value in hexadecimal in one braced list.
@@ -496,6 +500,7 @@ mod tests {
             block_on(client.write_memory(0, Width::Bits8, &[1])),
             Err(Error::Command { code: 1, .. })
         ));
+        assert_sent(client, &["write_memory 0x0 8 {0x1}"]);
     }
 
     /// Arguments that OpenOCD would refuse or cut are refused before a send.

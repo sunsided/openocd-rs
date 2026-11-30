@@ -420,6 +420,7 @@ mod tests {
             block_on(client.target_names()),
             Err(Error::UnexpectedReply { .. })
         ));
+        assert_sent(client, &["target names"]);
     }
 
     /// The target name goes into the command as a quoted word.
@@ -564,6 +565,7 @@ mod tests {
             block_on(client.halt(Duration::from_millis(10))),
             Err(Error::NoDetail { code: -4 })
         ));
+        assert_sent(client, &["step", "resume", "halt 10"]);
     }
 
     /// The wait command carries the state name and the timeout. The observed failure

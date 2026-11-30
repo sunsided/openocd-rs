@@ -105,14 +105,20 @@ where
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidArgument`] when the path contains `{`, `}`, a backslash or the byte
-    /// `0x00` or `0x1a`. Nothing is sent. See [`Error`] for the other errors.
+    /// - [`Error::Unsupported`] when the OpenOCD instance has no `flash write_image`. The
+    ///   procedure needs it, and without this check it would reset the targets first and
+    ///   fail after that.
+    /// - [`Error::InvalidArgument`] when the path contains `{`, `}`, a backslash or the
+    ///   byte `0x00` or `0x1a`. Nothing is sent.
+    /// - See [`Error`] for the other errors.
     pub async fn program(&mut self, path: &str, options: &ProgramOptions) -> Result<(), Error> {
         if path.contains(['{', '}', '\\']) {
             return Err(Error::InvalidArgument {
                 reason: "`program` cannot take a path with a brace or a backslash",
             });
         }
+
+        self.require_flash().await?;
 
         let mut command = format!(
             "program {}{}",
@@ -201,7 +207,8 @@ where
     ///
     /// This is a destructive operation. Sends `flash erase_sector <bank> <first> <last>`.
     /// Both sector numbers are in the range. The bank number is the position of the bank
-    /// in [`Client::flash_banks`], from zero.
+    /// in [`Client::flash_banks`], from zero (`flash_bank_add` and
+    /// `get_flash_bank_by_num_noprobe` in `src/flash/nor/core.c` of OpenOCD 0.12.0).
     ///
     /// Returns the text of OpenOCD. From `handle_flash_erase_command` in
     /// `src/flash/nor/tcl.c` of OpenOCD 0.12.0, not observed:
@@ -366,6 +373,7 @@ mod tests {
 
         assert_eq!(banks[0].base, 0xffff_ffff_0000_0000);
         assert_eq!(banks[0].size, 0x1000);
+        assert_sent(client, &["flash list"]);
     }
 
     /// Entries without a key, with a bad number or with a bad shape are refused.
@@ -388,13 +396,14 @@ mod tests {
                 ),
                 "{reply}"
             );
+            assert_sent(client, &["flash list"]);
         }
     }
 
     /// `program` sends the path as a quoted word and each option as a plain word.
     #[test]
     fn program_commands() {
-        let mut client = scripted(None, &["0 ", "0 ", "1 ** Programming Failed **"]);
+        let mut client = scripted(all(), &["0 ", "0 ", "1 ** Programming Failed **"]);
 
         block_on(client.program("fw.elf", &ProgramOptions::default())).unwrap();
         block_on(client.program(
@@ -425,7 +434,7 @@ mod tests {
     /// refused and nothing is sent.
     #[test]
     fn program_refuses_paths_that_leave_the_braces() {
-        let mut client = scripted(None, &[]);
+        let mut client = scripted(all(), &[]);
 
         for path in [
             "a} ; shutdown ; {b",
@@ -532,6 +541,10 @@ mod tests {
             })
         ));
         assert!(matches!(
+            block_on(client.program("fw.elf", &ProgramOptions::default())),
+            Err(Error::Unsupported { .. })
+        ));
+        assert!(matches!(
             block_on(client.flash_erase_sector(0, 0, 0)),
             Err(Error::Unsupported { .. })
         ));
@@ -575,5 +588,6 @@ mod tests {
             block_on(client.verify_image("/no such", None)),
             Err(Error::NoDetail { code: -1202 })
         ));
+        assert_sent(client, &["verify_image \"/no such\""]);
     }
 }
