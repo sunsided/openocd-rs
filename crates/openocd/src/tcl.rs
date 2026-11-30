@@ -23,10 +23,13 @@
 //!
 //! # Timeouts and poisoning
 //!
-//! The protocol has no request identifiers. If the caller drops a request before the
-//! reply arrives, the reply stays in the stream and the next request would read it.
-//! [`TclClient`] prevents this: it refuses all subsequent requests with
-//! [`Error::Poisoned`]. Open a new connection after a timeout.
+//! The protocol has no request identifiers, but OpenOCD replies in request order. If the
+//! caller drops a request after the client wrote it, [`TclClient`] discards the orphan
+//! reply before it reads the subsequent reply. Thus a timeout around a request is safe.
+//!
+//! If the position in the stream becomes unknown, for example when the caller drops a
+//! request during the write, the client refuses all subsequent requests with
+//! [`Error::Poisoned`]. Open a new connection then.
 //!
 //! # Security
 //!

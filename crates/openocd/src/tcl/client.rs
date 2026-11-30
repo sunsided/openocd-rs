@@ -12,11 +12,18 @@ use super::wrap::{unwrap_reply, wrap};
 /// notifications on this connection. Use [`Notifications`](super::Notifications) with a
 /// second connection.
 ///
+/// # Dropped requests
+///
+/// The caller can drop a request, for example with a timeout. If the request was fully
+/// written, its reply becomes an orphan reply: the client discards it before it reads the
+/// reply of the subsequent request. OpenOCD still runs the dropped command, and the
+/// subsequent request waits until that command is complete.
+///
 /// # Poisoning
 ///
-/// The client becomes poisoned when the position in the stream is unknown: a dropped
-/// request, an I/O error, the end of the stream, or a reply above the frame limit.
-/// A poisoned client refuses all requests with [`Error::Poisoned`].
+/// The client becomes poisoned when the position in the stream is unknown: a request
+/// that is dropped during the write, an I/O error, the end of the stream, or a reply
+/// above the frame limit. A poisoned client refuses all requests with [`Error::Poisoned`].
 ///
 /// # Examples
 ///
@@ -56,8 +63,13 @@ pub struct TclClient<S> {
     stream: S,
     /// Splits the received bytes into replies.
     reader: FrameReader,
-    /// `true` while a request is in progress and after a failure that loses the position.
+    /// `true` while a write is in progress and after a failure that loses the position.
     poisoned: bool,
+    /// Number of requests that are fully written and whose reply is not yet read.
+    ///
+    /// OpenOCD replies in request order. Thus the client can discard the replies of
+    /// requests that the caller dropped, and then read the reply of the current request.
+    owed: usize,
 }
 
 impl<S> TclClient<S>
@@ -79,6 +91,7 @@ where
             stream,
             reader: FrameReader::new(max_frame),
             poisoned: false,
+            owed: 0,
         }
     }
 
@@ -139,10 +152,12 @@ where
         self.stream
     }
 
-    /// Sends one request frame and reads one reply frame.
+    /// Sends one request frame and reads its reply frame.
     ///
     /// The poison flag is set before the first write and cleared after the complete
-    /// reply. Thus a dropped future and each early return leave the client poisoned.
+    /// write. Thus a call that is dropped or fails during the write leaves the client
+    /// poisoned: OpenOCD has then a part of a request. After the write, the client first
+    /// discards the replies of earlier requests that the caller dropped.
     ///
     /// # Errors
     ///
@@ -160,12 +175,38 @@ where
 
         self.poisoned = true;
         write_frame(&mut self.stream, request).await?;
-        let reply = self
-            .reader
-            .read_frame(&mut self.stream)
-            .await?
-            .ok_or(Error::Disconnected)?;
+        self.owed = self.owed.saturating_add(1);
         self.poisoned = false;
+
+        while self.owed > 1 {
+            self.read_owed_reply().await?;
+        }
+
+        self.read_owed_reply().await
+    }
+
+    /// Reads the oldest reply that OpenOCD owes and returns it.
+    ///
+    /// A dropped call loses no bytes, and the count of owed replies stays correct. A
+    /// failure poisons the client, because the position in the stream is then unknown.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`], [`Error::Disconnected`], [`Error::FrameTooLarge`].
+    async fn read_owed_reply(&mut self) -> Result<Vec<u8>, Error> {
+        let reply = match self.reader.read_frame(&mut self.stream).await {
+            Ok(Some(reply)) => reply,
+            Ok(None) => {
+                self.poisoned = true;
+                return Err(Error::Disconnected);
+            }
+            Err(error) => {
+                self.poisoned = true;
+                return Err(error);
+            }
+        };
+
+        self.owed = self.owed.saturating_sub(1);
 
         Ok(reply)
     }
@@ -292,21 +333,59 @@ mod tests {
         assert_eq!(block_on(client.execute_raw("b")).unwrap(), "ok");
     }
 
-    /// A request that the caller drops before the reply poisons the client.
+    /// The reply of a request that the caller dropped is discarded, also when the caller
+    /// dropped it in the middle of the reply.
     #[test]
-    fn dropped_request_poisons() {
+    fn orphan_replies_are_discarded() {
         let mut stream = ScriptedStream::default();
         stream.push_pending();
-        stream.push_data(b"late\x1a");
+        stream.push_data(b"la");
+        stream.push_pending();
+        stream.push_data(b"te\x1a");
+        stream.push_pending();
+        stream.push_data(b"second\x1athird\x1afourth\x1a");
         let mut client = TclClient::new(stream);
 
         assert!(block_on(poll_once(client.execute_raw("slow"))).is_none());
+        assert!(block_on(poll_once(client.execute_raw("slower"))).is_none());
+        assert!(block_on(poll_once(client.execute_raw("slowest"))).is_none());
+        assert!(!client.is_poisoned());
+
+        assert_eq!(block_on(client.execute_raw("next")).unwrap(), "fourth");
+    }
+
+    /// A request that the caller drops during the write poisons the client.
+    #[test]
+    fn dropped_write_poisons() {
+        let mut stream = ScriptedStream::default();
+        stream.block_next_write();
+        stream.push_data(b"reply\x1a");
+        let mut client = TclClient::new(stream);
+
+        assert!(block_on(poll_once(client.execute_raw("partial"))).is_none());
 
         assert!(client.is_poisoned());
         assert!(matches!(
             block_on(client.execute_raw("next")),
             Err(Error::Poisoned)
         ));
+    }
+
+    /// A failure while the client discards an orphan reply poisons the client.
+    #[test]
+    fn failure_in_orphan_reply_poisons() {
+        let mut stream = ScriptedStream::default();
+        stream.push_pending();
+        stream.push_data(b"cut");
+        let mut client = TclClient::new(stream);
+
+        assert!(block_on(poll_once(client.execute_raw("slow"))).is_none());
+
+        assert!(matches!(
+            block_on(client.execute_raw("next")),
+            Err(Error::Disconnected)
+        ));
+        assert!(client.is_poisoned());
     }
 
     /// The end of the stream, an I/O error and an oversize reply poison the client.
