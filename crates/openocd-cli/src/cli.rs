@@ -145,6 +145,15 @@ pub enum Command {
     /// running OpenOCD. -f, -c and --attach are not used. Needs GDB 9 or later.
     #[cfg(feature = "dap")]
     Dap(crate::dap::DapArgs),
+
+    /// Show the USB adapters, the targets, the log and RTT in an interactive terminal UI
+    ///
+    /// The UI attaches to a running OpenOCD, or starts a session with -f and -c. It can
+    /// also start a session for a USB adapter and a config script that you select. Press
+    /// ? for the keys. Flash and reset ask for a confirmation. At the end, the UI stops
+    /// the session that it started.
+    #[cfg(feature = "tui")]
+    Tui(crate::tui::TuiArgs),
 }
 
 /// The commands that talk to an OpenOCD instance.

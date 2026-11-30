@@ -11,6 +11,7 @@
 //! - [`interrupt`] handles Ctrl-C.
 //! - `mcp` has the MCP server of `ocdctl mcp`, with the feature `mcp`.
 //! - `dap` has the debug adapter of `ocdctl dap`, with the feature `dap`.
+//! - `tui` has the terminal UI of `ocdctl tui`, with the feature `tui`.
 //!
 //! # End of the process
 //!
@@ -31,6 +32,8 @@ mod interrupt;
 #[cfg(feature = "mcp")]
 mod mcp;
 mod output;
+#[cfg(feature = "tui")]
+mod tui;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -110,6 +113,17 @@ fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> 
             let plan = Plan::new(matches, cli.options.attach.as_deref())?;
 
             async_io::block_on(Box::pin(mcp::serve(
+                &plan,
+                &setup(&cli.options),
+                &cli.options,
+                arguments,
+            )))
+        }
+        #[cfg(feature = "tui")]
+        Command::Tui(arguments) => {
+            let plan = Plan::new(matches, cli.options.attach.as_deref())?;
+
+            async_io::block_on(Box::pin(tui::run(
                 &plan,
                 &setup(&cli.options),
                 &cli.options,

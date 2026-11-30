@@ -9,6 +9,7 @@
 //! - [`SearchPath`] holds the search directories in the order of OpenOCD.
 //! - [`Catalogue`] lists the config scripts in these directories as [`ConfigEntry`] values.
 //! - [`references()`] gives the script names that a config script pulls in with `find`.
+//! - [`adapters`] gives the interface script for a USB adapter, from its USB IDs.
 //!
 //! ```no_run
 //! use std::path::Path;
@@ -75,6 +76,7 @@
 //! name without a change. Only then it tries `<dir>/<name>` for each search directory in
 //! order. The tests with OpenOCD 0.12.0 agree. [`SearchPath::find`] does the same steps.
 
+pub mod adapters;
 mod catalogue;
 mod entry;
 mod error;

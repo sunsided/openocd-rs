@@ -93,6 +93,14 @@ impl Instance {
         }
     }
 
+    /// Returns a consumer for the log lines of the session. `None` for an attached
+    /// instance, which has no log here.
+    #[cfg(feature = "tui")]
+    #[must_use]
+    pub fn log_lines(&self) -> Option<LogLines> {
+        self.session.as_ref().map(Session::log_lines)
+    }
+
     /// Returns at most `count` of the last log lines of the session, the oldest first.
     ///
     /// An attached instance has no log, and the result is then empty.
@@ -199,7 +207,7 @@ impl Instance {
     }
 
     /// Returns the address of the Tcl port, as `host:port`.
-    #[cfg(feature = "dap")]
+    #[cfg(any(feature = "dap", feature = "tui"))]
     #[must_use]
     pub fn address(&self) -> &str {
         &self.address

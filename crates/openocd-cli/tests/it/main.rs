@@ -9,6 +9,7 @@
 //! - `streams`: `events` and the RTT commands.
 //! - `mcp`: the MCP server, with the feature `mcp`.
 //! - `dap`: the debug adapter, with the feature `dap`, against the stand-in `fake-gdb`.
+//! - `tui`: the terminal UI in its test mode, with the feature `tui`.
 //! - `live`: ignored tests against a real OpenOCD with the dummy adapter.
 //!
 //! The modules are test code as a whole, so that the helpers can unwrap.
@@ -37,5 +38,8 @@ mod spawn;
 mod streams;
 #[cfg(test)]
 mod tool;
+#[cfg(test)]
+#[cfg(feature = "tui")]
+mod tui;
 #[cfg(test)]
 mod usage;
