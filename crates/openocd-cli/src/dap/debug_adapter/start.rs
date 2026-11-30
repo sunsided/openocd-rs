@@ -188,12 +188,12 @@ impl DebugAdapter<'_> {
     }
 
     /// Answers `launch`: starts a session with a GDB port, writes the program to flash
-    /// on request, and connects GDB to the GDB port.
+    /// on request, connects GDB to the GDB port and sets up RTT on request.
     ///
     /// # Errors
     ///
     /// A [`Failure`] when the configuration is invalid, OpenOCD does not start or opens no
-    /// GDB port, the write to flash fails, or GDB does not connect.
+    /// GDB port, the write to flash fails, GDB does not connect, or the RTT setup fails.
     pub(super) async fn launch(&mut self, arguments: &Value) -> Result<Value, Failure> {
         let launch: Launch = config::read(arguments)?;
         let openocd = config::openocd_args(&launch.openocd_args)?;
@@ -222,20 +222,52 @@ impl DebugAdapter<'_> {
             self.flash(image).await?;
         }
 
-        self.connect(launch.program.as_deref(), &address).await
+        let body = self.connect(launch.program.as_deref(), &address).await?;
+
+        if let Some(rtt) = &launch.rtt {
+            self.start_rtt(rtt).await;
+        }
+
+        Ok(body)
     }
 
-    /// Answers `attach`: connects GDB to the GDB port of a running OpenOCD instance.
+    /// Answers `attach`: connects GDB to the GDB port of a running OpenOCD instance. With
+    /// `rtt`, sets up RTT through the Tcl port at `tclAddress`.
     ///
     /// # Errors
     ///
-    /// A [`Failure`] when the configuration is invalid or GDB does not connect.
+    /// A [`Failure`] when the configuration is invalid, `rtt` comes without
+    /// `tclAddress`, GDB does not connect, or the RTT setup fails.
     pub(super) async fn attach(&mut self, arguments: &Value) -> Result<Value, Failure> {
         let attach: Attach = config::read(arguments)?;
+        let rtt = match (&attach.rtt, &attach.tcl_address) {
+            (Some(rtt), Some(address)) => Some((rtt, address.clone())),
+            (Some(_), None) => {
+                return Err(Failure::new(
+                    Kind::Usage,
+                    "rtt in attach needs tclAddress, the Tcl port of the OpenOCD instance",
+                ));
+            }
+            (None, _) => None,
+        };
         self.require_start()?;
 
-        self.connect(attach.program.as_deref(), &attach.gdb_address)
-            .await
+        let body = self
+            .connect(attach.program.as_deref(), &attach.gdb_address)
+            .await?;
+
+        if let Some((rtt, address)) = rtt {
+            let setup = Setup {
+                binary: self.options.openocd.as_ref(),
+                search: &self.options.search,
+                limit: self.limit(),
+                gdb: Port::Disabled,
+            };
+            self.instance = Some(Instance::open(&Plan::Attach(address), &setup).await?);
+            self.start_rtt(rtt).await;
+        }
+
+        Ok(body)
     }
 
     /// Checks that GDB runs and that no `launch` or `attach` was successful before.

@@ -8,6 +8,7 @@
 //! `launch` or `attach`, then the configuration after the `initialized` event, then
 //! `configurationDone`.
 
+mod rtt;
 mod views;
 
 use std::collections::VecDeque;

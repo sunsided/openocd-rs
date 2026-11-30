@@ -18,8 +18,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{DebugAdapter, LineBase};
+use crate::dap::base64;
+use crate::dap::config::{self, parse_number};
 use crate::dap::mi::{self, Tuple};
-use crate::dap::{base64, config};
 use crate::failure::{Failure, Kind};
 
 /// The largest `count` of `readMemory` and the largest data of `writeMemory`, in bytes.
@@ -368,17 +369,6 @@ pub fn address(reference: &str, offset: i64) -> Result<u64, Failure> {
             format!("the address {reference} {offset:+} is outside 64 bits"),
         )
     })
-}
-
-/// Reads `0x` and hexadecimal digits, or decimal digits.
-#[must_use]
-pub fn parse_number(text: &str) -> Option<u64> {
-    let text = text.trim();
-
-    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
-        Some(digits) => u64::from_str_radix(digits, 16).ok(),
-        None => text.parse().ok(),
-    }
 }
 
 /// Makes the usage failure for a size above its limit.

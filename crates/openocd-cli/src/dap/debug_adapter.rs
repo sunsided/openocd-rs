@@ -12,9 +12,11 @@
 //! - [`memory`] has `readMemory`, `writeMemory` and `disassemble`.
 //! - [`breakpoints`] has the requests that set breakpoints.
 //! - [`variables`] has `scopes`, `variables`, `setVariable` and `evaluate`.
+//! - [`rtt`] sends the data of RTT channels as `output` events.
 
 mod breakpoints;
 mod memory;
+mod rtt;
 mod run_control;
 mod start;
 mod stop;
@@ -345,6 +347,7 @@ impl<'a> DebugAdapter<'a> {
             Input::Gdb(record) => self.record(record)?,
             Input::GdbText(text) => report(&format!("gdb: {text}")),
             Input::Unreadable(text) => report(&text),
+            Input::Output { category, text } => self.output(&category, &text)?,
             Input::Request(_) | Input::ClientEnd | Input::GdbEnd => {}
         }
 
@@ -392,6 +395,21 @@ impl<'a> DebugAdapter<'a> {
 
         if !self.initialized {
             report(&format!("gdb: {}", text.trim_end()));
+            return Ok(());
+        }
+
+        self.event("output", json!({ "category": category, "output": text }))
+    }
+
+    /// Sends `text` as a DAP `output` event with `category`. Before `initialize`, the text
+    /// goes to the standard error.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    fn output(&mut self, category: &str, text: &str) -> Result<(), Failure> {
+        if !self.initialized {
+            report(text.trim_end());
             return Ok(());
         }
 

@@ -269,8 +269,53 @@ The arguments of `attach` connect to an OpenOCD that runs already:
 |---|---|---|
 | `gdbAddress` | string | Optional, default `127.0.0.1:3333`. The address of the GDB port, as `host:port` |
 | `program` | string | Optional. The ELF file. GDB reads its symbols |
+| `tclAddress` | string | Optional. The address of the Tcl port of the OpenOCD instance, as `host:port`. `rtt` needs it |
+| `rtt` | object | Optional. RTT output, see [RTT output](#rtt-output). Needs `tclAddress` |
 
-The debug adapter ignores the other fields, for example `type`, `request` and `name`.
+`launch` also takes `rtt`. The debug adapter ignores the other fields, for example `type`,
+`request` and `name`.
+
+### RTT output
+
+With `rtt`, the debug adapter sends the data of RTT up-channels to the DAP client as
+`output` events. It sets up RTT in OpenOCD (`rtt setup`), starts one RTT server of
+OpenOCD for each channel (`rtt server start`) and reads the TCP stream of each server.
+
+| Field of `rtt` | Type | Meaning |
+|---|---|---|
+| `address` | number or string | The start of the search range for the control block. A string can be hexadecimal with `0x`, because JSON has no hexadecimal numbers |
+| `size` | number | The size of the search range in bytes |
+| `id` | string | Optional, default `SEGGER RTT`. The ID of the control block |
+| `channels` | array | Optional, default channel 0 as `stdout`. Each element has `channel` (the number), `category` (optional, default `stdout`: the category of the `output` events) and `port` (optional: the TCP port of the RTT server; the default is a free port of this computer) |
+
+```json
+{
+  "type": "ocdctl",
+  "request": "attach",
+  "name": "Attach with RTT",
+  "tclAddress": "127.0.0.1:6666",
+  "rtt": {
+    "address": "0x20000000",
+    "size": 32768,
+    "channels": [{ "channel": 0 }, { "channel": 1, "category": "rtt1" }]
+  }
+}
+```
+
+OpenOCD searches the control block once at each `rtt start`. After a reset the firmware
+has not yet written it. Thus the debug adapter sends `rtt start` up to 10 times, one
+second after the end of each search, until OpenOCD has the control block. A search is
+slow: 32 KiB took 4.6 seconds with a CMSIS-DAP adapter on a SAMD21. Give a small range,
+for example the address of `_SEGGER_RTT` from the map file and a size of 16. The debug
+console shows when OpenOCD found the control block, and the reason of a failure. A
+failure of RTT does not fail `launch` or `attach`. The end of the debug run sends `rtt
+stop` and `rtt server stop` for each server, also to an OpenOCD that `attach` found.
+
+Without `port`, the debug adapter selects a free port of this computer. That works when
+OpenOCD runs on this computer. For an OpenOCD on another computer, give `port`.
+
+SWO is not supported. OpenOCD 0.12.0 gives the TPIU data of `$tpiu_name` without a decode
+of the ITM packets, and that decode needs the trace clock of the target.
 
 ### Requests
 
