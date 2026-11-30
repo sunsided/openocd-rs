@@ -6,6 +6,16 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/sunsided/openocd-rs/compare/openocd-v0.2.0...openocd-v0.2.1) - 2026-11-30
+
+### Added
+
+- Add a probe-rs backend for target control
+
+### Changed
+
+- Skip the board tests in the live job again and state the byte order limit
+
 ## [0.2.0](https://github.com/sunsided/openocd-rs/compare/openocd-v0.1.0...openocd-v0.2.0) - 2026-11-30
 
 ### Added
