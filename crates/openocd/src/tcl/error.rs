@@ -4,6 +4,8 @@ use std::fmt;
 use std::io;
 use std::string::FromUtf8Error;
 
+use super::ListError;
+
 /// A failure of a Tcl-RPC operation.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -45,6 +47,9 @@ pub enum Error {
     /// The reply does not have the expected shape. The value is the raw reply.
     Protocol(String),
 
+    /// The text of a reply is not a valid Tcl list or dict.
+    InvalidList(ListError),
+
     /// An earlier request left the stream in an unknown position.
     ///
     /// Open a new connection.
@@ -68,6 +73,7 @@ impl fmt::Display for Error {
                 write!(f, "the command failed with code {code}: {message}")
             }
             Self::Protocol(reply) => write!(f, "unexpected reply: {reply:?}"),
+            Self::InvalidList(source) => write!(f, "invalid Tcl list: {source}"),
             Self::Poisoned => f.write_str("the client is poisoned; open a new connection"),
         }
     }
@@ -78,6 +84,7 @@ impl std::error::Error for Error {
         match self {
             Self::Io(source) => Some(source),
             Self::InvalidUtf8(source) => Some(source),
+            Self::InvalidList(source) => Some(source),
             _ => None,
         }
     }
@@ -86,5 +93,11 @@ impl std::error::Error for Error {
 impl From<io::Error> for Error {
     fn from(source: io::Error) -> Self {
         Self::Io(source)
+    }
+}
+
+impl From<ListError> for Error {
+    fn from(source: ListError) -> Self {
+        Self::InvalidList(source)
     }
 }
