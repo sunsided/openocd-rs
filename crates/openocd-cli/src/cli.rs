@@ -193,6 +193,13 @@ pub enum Online {
 
     /// Run one Tcl command in OpenOCD and print its reply
     Rpc(rpc::RpcArgs),
+
+    /// Read peripheral registers by their names in an SVD file and decode their fields
+    ///
+    /// The command reads memory only. It does not halt the target and does not write.
+    /// It skips registers with a readAction and registers without read access.
+    #[cfg(feature = "svd")]
+    Peripheral(crate::commands::peripheral::PeripheralArgs),
 }
 
 /// The commands that need no OpenOCD instance.
