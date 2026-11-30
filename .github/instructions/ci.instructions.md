@@ -28,6 +28,12 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
   so the cargo command has `--all-features`. The command skips the tests whose names start
   with `hardware_`, because they need a board.
 - `security.yml` has no task. It submits the dependency graph on pushes to `main`.
+- `release-plz.yml` and `publish-crates-io.yml` have no task (CONTRIBUTING.md, Releases).
+  `release-plz.yml` uses the token of the release GitHub App, because PRs and tags that
+  `GITHUB_TOKEN` creates start no other workflows. The `verify` job of
+  `publish-crates-io.yml` runs the commands of the `clippy` and `test` jobs, plus
+  `--locked`. crates.io trusted publishing names `publish-crates-io.yml` and the
+  environment `crates-io`: do not rename either.
 - Local hooks in `.pre-commit-config.yaml` call Taskfile tasks. The hooks must not contain
   copies of the commands.
 - Pin each `uses:` to a full 40-character commit SHA, with a `# vX.Y.Z` comment. Reject tag

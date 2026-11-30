@@ -6,8 +6,9 @@
 
 use std::io::{self, Write};
 
+use async_net::TcpStream;
 use clap::{Args, Subcommand};
-use openocd::client::{FlashBank, ProgramOptions};
+use openocd::client::{Client, FlashBank, ProgramOptions};
 use serde::Serialize;
 
 use crate::cli::number;
@@ -126,7 +127,7 @@ impl From<FlashBank> for BankRow {
 
 /// The result of `flash banks`.
 #[derive(Debug, Serialize)]
-struct BankList {
+pub struct BankList {
     /// The flash banks, in the sequence of their bank numbers.
     banks: Vec<BankRow>,
 }
@@ -223,9 +224,19 @@ async fn write_image(
 /// The [`Failure`] of the connection or of the command.
 async fn banks(instance: &Instance, output: &Output) -> Result<(), Failure> {
     let mut client = instance.client().await?;
+
+    output.emit(&read_banks(&mut client).await?)
+}
+
+/// Asks OpenOCD for the flash banks.
+///
+/// # Errors
+///
+/// The [`Failure`] of the command.
+pub async fn read_banks(client: &mut Client<TcpStream>) -> Result<BankList, Failure> {
     let banks = client.flash_banks().await?;
 
-    output.emit(&BankList {
+    Ok(BankList {
         banks: banks.into_iter().map(BankRow::from).collect(),
     })
 }

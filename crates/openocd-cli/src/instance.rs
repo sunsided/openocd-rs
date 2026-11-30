@@ -90,6 +90,19 @@ impl Instance {
         }
     }
 
+    /// Returns at most `count` of the last log lines of the session, the oldest first.
+    ///
+    /// An attached instance has no log, and the result is then empty.
+    #[cfg(feature = "mcp")]
+    #[must_use]
+    pub fn log_tail(&self, count: usize) -> Vec<String> {
+        let tail = self.session.as_ref().map(Session::log_tail);
+        let lines = tail.unwrap_or_default();
+        let skip = lines.len().saturating_sub(count);
+
+        lines.iter().skip(skip).map(ToString::to_string).collect()
+    }
+
     /// Opens a command connection and makes a typed client for it.
     ///
     /// # Errors

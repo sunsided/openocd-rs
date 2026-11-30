@@ -184,7 +184,8 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-hack
-      - run: cargo hack check --rust-version --each-feature --workspace --all-targets --ignore-private
+      # Each feature alone: optional dependencies, for example of `mcp`, have their own MSRV.
+      - run: cargo hack check --rust-version --workspace --all-targets --ignore-private --each-feature
 
   features:
     name: feature matrix
@@ -296,8 +297,7 @@ jobs:
           echo "OpenOCD did not open port $TCL_PORT. Log:"
           cat "$RUNNER_TEMP/openocd.log"
           exit 1
-      # Tests that need a board start with `hardware_`. The runner has no board.
-      - run: cargo test --workspace --all-features -- --ignored --skip hardware_
+      - run: cargo test --workspace --all-features -- --ignored
       - name: Stop OpenOCD
         if: always()
         shell: bash

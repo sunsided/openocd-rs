@@ -145,6 +145,26 @@ works on them.
 - Keep PRs focused. CI must be green.
 - Do not change `version` in `Cargo.toml` in a PR that is not a release.
 
+## Releases
+
+[release-plz](https://release-plz.dev) prepares the releases. Each crate (`openocd`,
+`openocd-cli`) has its own version and its own tag, `<crate>-vX.Y.Z`. `fake-openocd` is not
+released.
+
+1. Each push to `main` runs `.github/workflows/release-plz.yml`. It opens or updates a PR on
+   a `release/*` branch. The PR sets the new versions and adds the entries to each
+   `CHANGELOG.md`. The commit subjects set the entries and the bump: in `0.x`, a subject that
+   starts with "Change", "Remove", "Rename" (and similar verbs) or a break that
+   cargo-semver-checks finds gives a minor bump. All other changes give a patch bump.
+2. The maintainer reviews the PR, edits the changelog where necessary and merges it.
+3. The merge makes release-plz create the tags and the GitHub Releases.
+4. Each tag starts `.github/workflows/publish-crates-io.yml`. It runs clippy and the tests on
+   the tagged commit again. Then it publishes the crate in the `crates-io` environment with
+   crates.io trusted publishing. There is no stored token.
+
+Notes that the commit subjects cannot give go under `### Highlights` in the `[Unreleased]`
+section of the changelog. release-plz moves them into the next release.
+
 ## License
 
 If you contribute, you agree that your contributions are licensed under
