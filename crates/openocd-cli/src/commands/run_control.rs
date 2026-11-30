@@ -83,7 +83,7 @@ struct TargetRow {
 
 /// The result of `targets`.
 #[derive(Debug, Serialize)]
-struct TargetList {
+pub struct TargetList {
     /// The targets, in the sequence of their creation.
     targets: Vec<TargetRow>,
 }
@@ -96,7 +96,7 @@ impl Render for TargetList {
 
 /// The result of `status`.
 #[derive(Debug, Serialize)]
-struct Status {
+pub struct Status {
     /// The version line of OpenOCD.
     version: String,
     /// The adapter driver. `None` when OpenOCD does not tell it.
@@ -162,14 +162,21 @@ fn render_targets(out: &mut dyn Write, targets: &[TargetRow]) -> io::Result<()> 
 pub async fn status(instance: &Instance, output: &Output) -> Result<(), Failure> {
     let mut client = instance.client().await?;
 
-    let status = Status {
+    output.emit(&read_status(&mut client).await?)
+}
+
+/// Asks OpenOCD for the version, the adapter, the transport and the targets.
+///
+/// # Errors
+///
+/// The [`Failure`] of a command.
+pub async fn read_status(client: &mut Client<TcpStream>) -> Result<Status, Failure> {
+    Ok(Status {
         version: client.version().await?.trim().to_owned(),
         adapter: optional(client.adapter_name().await)?,
         transport: optional(client.transport().await)?,
-        targets: target_rows(&mut client).await?,
-    };
-
-    output.emit(&status)
+        targets: target_rows(client).await?,
+    })
 }
 
 /// Lists the targets with their states.
@@ -179,9 +186,19 @@ pub async fn status(instance: &Instance, output: &Output) -> Result<(), Failure>
 /// The [`Failure`] of the connection or of a command.
 pub async fn targets(instance: &Instance, output: &Output) -> Result<(), Failure> {
     let mut client = instance.client().await?;
-    let targets = target_rows(&mut client).await?;
 
-    output.emit(&TargetList { targets })
+    output.emit(&read_targets(&mut client).await?)
+}
+
+/// Asks OpenOCD for each target and its state, type and byte order.
+///
+/// # Errors
+///
+/// The [`Failure`] of a command.
+pub async fn read_targets(client: &mut Client<TcpStream>) -> Result<TargetList, Failure> {
+    Ok(TargetList {
+        targets: target_rows(client).await?,
+    })
 }
 
 /// Halts a target and waits until it is halted.
