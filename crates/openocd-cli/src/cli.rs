@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use clap::{ArgMatches, Args, Parser, Subcommand};
 
-use crate::commands::{rpc, run_control};
+use crate::commands::{flash, rpc, run_control};
 use crate::failure::{Failure, Kind};
 
 /// The environment variable with the address of a running OpenOCD.
@@ -141,6 +141,14 @@ pub enum Online {
     /// Reset all targets
     Reset(run_control::ResetArgs),
 
+    /// Write an image file to flash, or list the flash banks
+    ///
+    /// The write is a destructive operation, and ocdctl asks no question before it.
+    /// OpenOCD first resets and halts all targets. Then it erases each flash sector that
+    /// the image touches and writes the image. All data in these sectors is lost. Sectors
+    /// that the image does not touch keep their contents. `flash banks` does not write.
+    Flash(flash::FlashArgs),
+
     /// Run one Tcl command in OpenOCD and print its reply
     Rpc(rpc::RpcArgs),
 }
@@ -239,6 +247,20 @@ pub fn seconds(text: &str) -> Result<Duration, String> {
     Ok(duration)
 }
 
+/// Reads a decimal number, or a hexadecimal number with the prefix `0x`.
+///
+/// # Errors
+///
+/// A text for the user when the value is not such a number or does not fit in 64 bits.
+pub fn number(text: &str) -> Result<u64, String> {
+    let parsed = match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(digits) => u64::from_str_radix(digits, 16),
+        None => text.parse(),
+    };
+
+    parsed.map_err(|_| format!("`{text}` is not a decimal number or a 0x hexadecimal number"))
+}
+
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory, FromArgMatches};
@@ -332,5 +354,30 @@ mod tests {
         assert!(seconds("0").is_err(), "zero is refused");
         assert!(seconds("-1").is_err(), "a negative time is refused");
         assert!(seconds("soon").is_err(), "text is refused");
+    }
+
+    /// Numbers are decimal or hexadecimal.
+    #[test]
+    fn numbers_have_two_forms() {
+        assert_eq!(number("4096"), Ok(4096));
+        assert_eq!(number("0x08000000"), Ok(0x0800_0000));
+        assert_eq!(number("0X10"), Ok(16));
+        assert!(number("ten").is_err(), "text is refused");
+        assert!(number("0x").is_err(), "a prefix alone is refused");
+    }
+
+    /// `flash` takes an image or the command `banks`, with the global options on each side.
+    #[test]
+    fn flash_has_an_image_or_a_command() {
+        for arguments in [
+            &["flash", "fw.elf", "--verify", "--json"][..],
+            &["flash", "--json", "banks"],
+            &["flash", "banks", "--json"],
+            &["--json", "flash", "banks"],
+        ] {
+            let cli = Cli::from_arg_matches(&matches(arguments)).unwrap();
+
+            assert!(cli.options.json, "{arguments:?}");
+        }
     }
 }

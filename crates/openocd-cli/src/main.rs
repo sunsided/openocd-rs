@@ -112,10 +112,10 @@ async fn online(
 ) -> Result<(), Failure> {
     let mut interrupt = Interrupt::install()?;
     let instance = interrupt.guard(Instance::open(plan, setup)).await?;
-    let mut log = instance.log(options.verbose);
+    let mut log = instance.log(options.verbose || commands::shows_log(command));
 
     let work = limited(
-        Some(setup.limit),
+        commands::time_limit(command, options),
         Box::pin(commands::run(command, &instance, output)),
     );
     let result = interrupt.guard(log.during(work)).await;

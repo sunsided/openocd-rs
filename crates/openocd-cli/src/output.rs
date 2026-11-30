@@ -91,6 +91,14 @@ impl Output {
         Ok(())
     }
 
+    /// Writes a note for a person to the standard error. JSON mode has no notes.
+    pub fn note(&self, text: &str) {
+        if !self.json {
+            // A closed standard error must not stop the command.
+            drop(writeln!(io::stderr(), "{text}"));
+        }
+    }
+
     /// Writes `failure` to the standard error.
     ///
     /// Plain text gives the log lines of OpenOCD and then `error: <message>`. JSON gives

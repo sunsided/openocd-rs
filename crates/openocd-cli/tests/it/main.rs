@@ -5,12 +5,14 @@
 //!   (spawn mode).
 //! - `usage`: the help texts, the usage errors and the exit codes.
 //! - `attach` and `spawn`: the two ways to get an OpenOCD instance.
-//! - `run_control`: the commands of that group against the scripted server.
+//! - `run_control` and `flash`: the commands of these groups against the scripted server.
 //!
 //! The modules are test code as a whole, so that the helpers can unwrap.
 
 #[cfg(test)]
 mod attach;
+#[cfg(test)]
+mod flash;
 #[cfg(test)]
 mod run_control;
 #[cfg(test)]

@@ -24,6 +24,9 @@ const PROBE_START: &str = "list [info commands";
 const ALL_CAPABILITIES: &str = "read_memory write_memory get_reg set_reg {rtt setup} \
                                 {rtt server start} {flash write_image} services";
 
+/// The probe reply of an OpenOCD instance that has no probed command.
+pub const NO_CAPABILITIES: &str = "{} {} {} {} {} {} {} {}";
+
 /// What the server does with one command.
 #[derive(Debug, Clone)]
 enum Reply {
@@ -77,6 +80,12 @@ impl Script {
     /// Adds a command that never gets a reply.
     pub fn silence(mut self, command: &str) -> Self {
         self.replies.push((command.to_owned(), Reply::Silence));
+        self
+    }
+
+    /// Sets the reply to the capability probe.
+    pub fn capabilities(mut self, reply: &str) -> Self {
+        reply.clone_into(&mut self.capabilities);
         self
     }
 
