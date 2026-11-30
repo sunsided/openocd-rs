@@ -140,8 +140,10 @@ fn decode_hex(hex: &str) -> Option<Vec<u8>> {
     digits
         .chunks_exact(2)
         .map(|pair| match pair {
-            // Each digit is less than 16, thus the sum is at most 255.
-            [high, low] => u8::try_from(high * 16 + low).ok(),
+            [high, low] => high
+                .checked_mul(16)
+                .and_then(|value| value.checked_add(*low))
+                .and_then(|value| u8::try_from(value).ok()),
             _ => None,
         })
         .collect()

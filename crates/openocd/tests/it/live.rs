@@ -14,7 +14,7 @@ async fn connect() -> TcpStream {
 
     TcpStream::connect(&address)
         .await
-        .unwrap_or_else(|error| panic!("cannot connect to OpenOCD at {address}: {error}"))
+        .expect("an OpenOCD instance must listen at OPENOCD_TCL_ADDR or at 127.0.0.1:6666")
 }
 
 /// Commands, command errors and special characters work with a real server.
