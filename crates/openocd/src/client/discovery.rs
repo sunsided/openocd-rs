@@ -199,15 +199,18 @@ fn parse_services(reply: &str) -> Option<Vec<RunningService>> {
     parse_list(reply)
         .ok()?
         .iter()
-        .map(|entry| {
-            let pairs = parse_dict(entry).ok()?;
-
-            Some(RunningService {
-                name: field(&pairs, "name")?.to_owned(),
-                port: field(&pairs, "port")?.to_owned(),
-            })
-        })
+        .map(|entry| parse_service(entry))
         .collect()
+}
+
+/// Reads one entry of `services`. Keys other than `name` and `port` are ignored.
+fn parse_service(entry: &str) -> Option<RunningService> {
+    let pairs = parse_dict(entry).ok()?;
+
+    Some(RunningService {
+        name: field(&pairs, "name")?.to_owned(),
+        port: field(&pairs, "port")?.to_owned(),
+    })
 }
 
 /// Reads the newer reply of `adapter list`: one line `<name> { <transport> ... }` for each
@@ -219,15 +222,18 @@ fn parse_driver_rows(reply: &str) -> Option<Vec<String>> {
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(|line| {
-            let (name, transports) = line.split_once(char::is_whitespace)?;
-            let transports = transports.trim_start();
-
-            (transports.starts_with('{') && transports.ends_with('}')).then(|| name.to_owned())
-        })
+        .map(driver_row)
         .collect::<Option<_>>()?;
 
     (!names.is_empty()).then_some(names)
+}
+
+/// Reads a line `<name> { <transport> ... }` and returns the name.
+fn driver_row(line: &str) -> Option<String> {
+    let (name, transports) = line.split_once(char::is_whitespace)?;
+    let transports = transports.trim_start();
+
+    (transports.starts_with('{') && transports.ends_with('}')).then(|| name.to_owned())
 }
 
 /// Reads a line `<number>: <name>` and returns the name.

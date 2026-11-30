@@ -335,12 +335,13 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # GDB for the version check of `ocdctl dap`. The other packages build upstream master.
+      # GDB for the version check of `ocdctl dap`. libusb and libudev for the binary of the
+      # Espressif fork. The other packages build upstream master.
       - name: Install GDB and the build tools
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends gdb-multiarch \
-            autoconf automake libtool pkg-config texinfo make gcc
+            libusb-1.0-0 libudev1 autoconf automake libtool pkg-config texinfo make gcc
       # The build links against libraries of the runner image, thus the image is in the key.
       - name: Find the runner image
         id: image

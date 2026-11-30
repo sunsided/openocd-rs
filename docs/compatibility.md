@@ -67,7 +67,7 @@ Espressif fork are fixtures in `crates/openocd/src/client/fixtures/master/` and
 | `rtt channels` without `rtt setup` | `1 ` | `1 ` and the usage of `rtt` | as master | `NoDetail` or `Command`. |
 | `read_memory 0 32 1`, `testee` | `1 read_memory: failed to read memory` | `1 failed to read memory` | as master | `Error::Command` with the text. |
 | `get_reg pc`, `testee` | `1 unknown register 'pc'` | `1 Error: [t.cpu] not halted` | as master | `Error::Command` with the text. |
-| `mdw 0 2`, `wait_halt 10`, `testee` | `-4 ` | `1 ` | as master | `Error::NoDetail` with the code. |
+| `mdw 0 2`, `wait_halt 10`, `testee` | `-4 ` | `1 ` | as master | `Error::NoDetail` with the code. Upstream gives `1` for each failed command since `d2aeb5fcc` (2025-11-22) and puts the OpenOCD code into `$errorCode`. Thus `TargetNotHalted` and `TargetNotExamined` (codes `-304`, `-311`) do not occur on master and the fork. |
 | `reg pc`, `testee` | `0 register pc not found in current target\n` | `1 register pc not found in current target` | as master | Not used: `registers` sends `reg`. |
 | `help services` | `0 ` | `services` and `ipdbg services` | `services` | Not used. |
 
