@@ -26,6 +26,11 @@ const READ_CHUNK: usize = 4096;
 ///
 /// The reader keeps incomplete frames in its buffer. Thus a caller can drop
 /// [`FrameReader::read_frame`] at each await point and lose no bytes.
+///
+/// The buffer is bounded. The reader reads only while the buffer holds no complete frame,
+/// and it fails when the buffer holds more than `max_frame` bytes without a terminator.
+/// Thus the buffer holds at most `max_frame` bytes and one read chunk, and the bytes that
+/// stay behind a returned frame are less than one read chunk.
 #[derive(Debug)]
 pub(crate) struct FrameReader {
     /// Received bytes that are not yet returned as a frame.

@@ -223,6 +223,18 @@ mod tests {
         assert_eq!(block_on(client.execute("version")).unwrap(), "fine");
     }
 
+    /// `execute` writes the wrapped command one time, and the terminator.
+    #[test]
+    fn execute_wraps_one_time() {
+        let mut client = client_with(&[b"0 ok\x1a"]);
+
+        assert_eq!(block_on(client.execute(r"a\b")).unwrap(), "ok");
+
+        let mut expected = wrap(r"a\b").into_bytes();
+        expected.push(TERMINATOR);
+        assert_eq!(client.into_inner().written, expected);
+    }
+
     /// A command with a terminator or a NUL byte is refused and nothing is written.
     #[test]
     fn invalid_command_is_not_sent() {

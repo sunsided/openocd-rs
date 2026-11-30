@@ -48,6 +48,7 @@ pub(crate) fn wrap(command: &str) -> String {
 /// - [`Error::Command`] when the return code shows a failure.
 /// - [`Error::Protocol`] when the reply does not start with a return code.
 pub(crate) fn unwrap_reply(reply: String) -> Result<String, Error> {
+    // The wrapper always sends the code, one space and the text, also for an empty text.
     let Some((code, text)) = reply.split_once(' ') else {
         return Err(Error::Protocol(reply));
     };
