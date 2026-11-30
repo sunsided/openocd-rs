@@ -66,7 +66,7 @@ impl Lines {
             }
         }
 
-        // `split` gives an empty last part after a line end, and that part is the open line.
+        // A line end gives an empty last part, and that part continues in the next text.
         self.open = true;
     }
 

@@ -7,6 +7,8 @@
 //! +-USB adapters---------------------------------+
 //! +-OpenOCD-------------+-OpenOCD log------------+
 //! +-Targets-------------+                        |
+//! |                     +-Peripheral registers---+
+//! |                     |                        |
 //! +-RTT channel 0--------------------------------+
 //!  status line
 //! ```

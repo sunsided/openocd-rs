@@ -278,7 +278,12 @@ fn move_in_pane(state: &mut State, up: bool) {
 
 /// Opens a prompt with the first text `text`.
 fn prompt(state: &mut State, purpose: Purpose, text: String) {
-    state.overlay = Some(Overlay::Prompt(Prompt { purpose, text }));
+    let fresh = !text.is_empty();
+    state.overlay = Some(Overlay::Prompt(Prompt {
+        purpose,
+        text,
+        fresh,
+    }));
 }
 
 /// Opens the script selection for a session with the selected adapter.
@@ -352,10 +357,17 @@ fn on_prompt(state: &mut State, mut prompt: Prompt, key: KeyEvent) -> Option<Com
         KeyCode::Backspace => {
             prompt.text.pop();
         }
-        KeyCode::Char(character) => prompt.text.push(character),
+        KeyCode::Char(character) => {
+            if prompt.fresh {
+                prompt.text.clear();
+            }
+
+            prompt.text.push(character);
+        }
         _ => {}
     }
 
+    prompt.fresh = false;
     state.overlay = Some(Overlay::Prompt(prompt));
     None
 }
@@ -622,6 +634,18 @@ mod tests {
             type_keys(&mut state, "\n"),
             [Command::Open(Plan::Attach("127.0.0.1:6666".to_owned()))]
         );
+    }
+
+    /// A typed address replaces the first text; after that, the keys extend the text.
+    #[test]
+    fn typed_address_replaces_the_first_text() {
+        let mut state = state();
+
+        assert_eq!(
+            type_keys(&mut state, "aprobe.local:7000\n"),
+            [Command::Open(Plan::Attach("probe.local:7000".to_owned()))]
+        );
+        assert_eq!(state.address, "probe.local:7000");
     }
 
     /// The RTT prompt reads three values.

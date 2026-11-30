@@ -167,6 +167,9 @@ pub struct Prompt {
     pub purpose: Purpose,
     /// The text so far.
     pub text: String,
+    /// `true` while the text is the first text of the prompt. The first typed character
+    /// then replaces the text instead of extending it.
+    pub fresh: bool,
 }
 
 /// The selection of a board or target script for a new session.
@@ -203,6 +206,12 @@ pub struct State {
     pub status: String,
     /// The number of commands that the worker did not finish.
     pub busy: usize,
+    /// `true` when a state notification came while a command was in progress. The UI
+    /// asks for the target states again when the worker is idle.
+    pub stale: bool,
+    /// The last error of the commands since the worker was last idle. A later result
+    /// does not hide it.
+    pub error: Option<String>,
     /// `true` when the UI must end.
     pub quit: bool,
     /// The config scripts for a new session, or the reason why there are none.
@@ -226,6 +235,8 @@ impl State {
             overlay: None,
             status: "press ? for the keys".to_owned(),
             busy: 0,
+            stale: false,
+            error: None,
             quit: false,
             catalogue,
             address,
@@ -250,7 +261,7 @@ impl State {
             }
             Message::Closed => {
                 self.link = Link::Closed;
-                self.targets = Targets::default();
+                self.forget_instance();
                 None
             }
             Message::Targets(targets) => {
@@ -274,10 +285,7 @@ impl State {
                 self.status = text;
                 None
             }
-            Message::Finished(outcome) => {
-                self.finished(outcome);
-                None
-            }
+            Message::Finished(outcome) => self.finished(outcome),
         }
     }
 
@@ -303,8 +311,15 @@ impl State {
     /// gone.
     fn opened(&mut self, address: String, started: bool) {
         self.link = Link::Open { address, started };
+        self.forget_instance();
+    }
+
+    /// Clears what belongs to the instance before: the targets, RTT and the registers.
+    fn forget_instance(&mut self) {
         self.targets = Targets::default();
         self.rtt = Rtt::default();
+        self.peripheral = Peripheral::default();
+        self.stale = false;
     }
 
     /// Applies a notification to the targets.
@@ -329,24 +344,54 @@ impl State {
     }
 
     /// Sets the state of the only target, or asks for all states.
+    ///
+    /// A target list that a command in progress asks for can be older than the
+    /// notification. While the worker is busy, the UI thus marks the states as stale and
+    /// asks again when the worker is idle.
     fn set_state(&mut self, state: &TargetState) -> Option<Command> {
+        if !self.is_idle() {
+            self.stale = true;
+        }
+
         match self.targets.list.as_mut_slice() {
             [] => None,
             [only] => {
                 state.name().clone_into(&mut only.state);
                 None
             }
+            _ if self.stale => None,
             _ => Some(self.request(Command::Refresh)),
         }
     }
 
-    /// Shows the end of a command in the status line.
-    fn finished(&mut self, outcome: Result<String, String>) {
+    /// Shows the end of a command in the status line, and asks for the target states
+    /// when they are stale and the worker is idle.
+    ///
+    /// An error stays visible until the worker is idle: a later result shows it too.
+    fn finished(&mut self, outcome: Result<String, String>) -> Option<Command> {
         self.busy = self.busy.saturating_sub(1);
-        self.status = match outcome {
-            Ok(text) => text,
-            Err(text) => format!("error: {text}"),
+        self.status = match (outcome, &self.error) {
+            (Err(text), _) => {
+                self.error = Some(text.clone());
+                format!("error: {text}")
+            }
+            (Ok(text), Some(error)) => format!("{text} (earlier error: {error})"),
+            (Ok(text), None) => text,
         };
+
+        if !self.is_idle() {
+            return None;
+        }
+
+        self.error = None;
+
+        if !self.stale || self.targets.list.is_empty() {
+            self.stale = false;
+            return None;
+        }
+
+        self.stale = false;
+        Some(self.request(Command::Refresh))
     }
 }
 
@@ -386,7 +431,61 @@ mod tests {
             assert_eq!(pane, expected);
         }
 
-        assert_eq!(Pane::Adapters.cycle(true), Pane::Rtt);
+        for expected in [
+            Pane::Rtt,
+            Pane::Peripheral,
+            Pane::Log,
+            Pane::Targets,
+            Pane::Adapters,
+        ] {
+            pane = pane.cycle(true);
+            assert_eq!(pane, expected);
+        }
+    }
+
+    /// A state notification during a command makes the states stale, and the UI asks
+    /// for them when the worker is idle again.
+    #[test]
+    fn notification_while_busy_refreshes_later() {
+        let mut state = state();
+        state.update(Message::Targets(vec![
+            target("a", "running"),
+            target("b", "running"),
+        ]));
+        state.request(Command::Halt("a".to_owned()));
+
+        let during = state.update(Message::Notification(TypedNotification::TargetState(
+            TargetState::Halted,
+        )));
+        assert_eq!(during, None, "no second query while the worker is busy");
+        assert!(state.stale, "the states are stale");
+
+        let after = state.update(Message::Finished(Ok("a halted".to_owned())));
+        assert_eq!(after, Some(Command::Refresh));
+        assert!(!state.stale, "the refresh is requested once");
+        assert_eq!(state.busy, 1);
+    }
+
+    /// An error stays in the status line when a later command of the same batch works.
+    #[test]
+    fn earlier_error_stays_visible() {
+        let mut state = state();
+        state.request(Command::Tcl("bogus".to_owned()));
+        state.request(Command::Refresh);
+
+        state.update(Message::Finished(Err("invalid command".to_owned())));
+        state.update(Message::Finished(Ok("targets updated".to_owned())));
+        assert_eq!(
+            state.status,
+            "targets updated (earlier error: invalid command)"
+        );
+
+        state.request(Command::Refresh);
+        state.update(Message::Finished(Ok("targets updated".to_owned())));
+        assert_eq!(
+            state.status, "targets updated",
+            "an idle worker forgets the error"
+        );
     }
 
     /// A state notification changes the only target, and no query is necessary.
@@ -476,7 +575,14 @@ mod tests {
             }
         );
 
+        state.update(Message::Targets(vec![target("a", "halted")]));
+        state.update(Message::Rtt(b"hello\n".to_vec()));
+        state.update(Message::Peripheral("PORT.DIR = 0x0".to_owned()));
+
         state.update(Message::Closed);
         assert_eq!(state.link, Link::Closed);
+        assert!(state.targets.list.is_empty(), "targets are cleared");
+        assert!(state.rtt.lines.is_empty(), "RTT output is cleared");
+        assert!(state.peripheral.lines.is_empty(), "registers are cleared");
     }
 }

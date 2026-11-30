@@ -137,8 +137,9 @@ struct Queues {
 ///
 /// # Errors
 ///
-/// A [`Failure`] when there is no terminal, when the terminal fails, or when a signal
-/// arrives. Else the failure of the stop.
+/// The first [`Failure`] in this order, as with the other commands: the failure of the
+/// UI (no terminal, a terminal error or a signal), then the failure of the terminal
+/// restore, then the failure of the stop.
 pub async fn run(
     plan: &Plan,
     setup: &Setup<'_>,
@@ -183,6 +184,7 @@ pub async fn run(
     // A second signal drops this future, and the dropped session kills OpenOCD.
     let closed = interrupt.guard(Box::pin(worker.close())).await;
 
+    // `and` keeps the first error: the failure of the UI comes before the others.
     result.and(restored).and(closed)
 }
 
