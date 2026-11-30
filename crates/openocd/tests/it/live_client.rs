@@ -95,6 +95,9 @@ fn empty_target_and_flash_lists() {
 }
 
 /// OpenOCD finds a config script that each installation has, and reports a miss.
+///
+/// The miss has the return code `1` on 0.12.0, and the code `-603` in `errorCode` on
+/// upstream master and the Espressif fork.
 #[test]
 #[ignore = "needs a running OpenOCD"]
 fn find_script() {
@@ -105,7 +108,10 @@ fn find_script() {
         assert!(path.ends_with("interface/dummy.cfg"), "{path}");
 
         let miss = client.find_script("no such [file]; $x.cfg").await;
-        assert!(miss.is_err(), "{miss:?}");
+        assert!(
+            matches!(miss, Err(Error::NoDetail { code: 1 | -603 })),
+            "{miss:?}"
+        );
     });
 }
 

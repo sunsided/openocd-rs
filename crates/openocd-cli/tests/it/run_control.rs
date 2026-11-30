@@ -243,6 +243,33 @@ fn failures_are_readable() {
     );
 }
 
+/// Upstream master gives the return code `1` and the OpenOCD code in `errorCode`. The
+/// messages are the same as for 0.12.0.
+#[test]
+fn failures_with_error_code_are_readable() {
+    let script = Script::new()
+        .failure_in_error_code("halt 5000", -4, "")
+        .failure_in_error_code("step", -304, "Error: [t.cpu] not halted");
+    let server = Server::start(script);
+
+    let halt = ocdctl(&["--attach", &server.address(), "halt"]);
+    let step = ocdctl(&["--attach", &server.address(), "step"]);
+
+    assert_eq!(halt.code, 4, "{}", halt.stderr);
+    assert!(
+        halt.stderr.contains("failed with code -4 and no text"),
+        "{}",
+        halt.stderr
+    );
+    assert_eq!(step.code, 4, "{}", step.stderr);
+    assert!(
+        step.stderr
+            .contains("the target is not halted: Error: [t.cpu] not halted"),
+        "{}",
+        step.stderr
+    );
+}
+
 /// An OpenOCD instance without run-control commands gives the exit code 4.
 #[test]
 fn missing_command_has_code_4() {

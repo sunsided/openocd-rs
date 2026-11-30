@@ -89,8 +89,10 @@ pub(crate) fn request(command: &str) -> Vec<u8> {
     }
 
     let mut request = format!(
-        "set ::openocd_rs_rc [catch \"{escaped}\" ::openocd_rs_out]; \
-         set ::openocd_rs_out \"$::openocd_rs_rc $::openocd_rs_out\""
+        "set ::errorCode NONE; set ::openocd_rs_rc [catch \"{escaped}\" ::openocd_rs_out]; \
+         if {{$::openocd_rs_rc == 0 || $::openocd_rs_rc == 2}} \
+         {{set ::openocd_rs_out \"$::openocd_rs_rc $::openocd_rs_out\"}} \
+         else {{set ::openocd_rs_out \"$::openocd_rs_rc [list $::errorCode] $::openocd_rs_out\"}}"
     )
     .into_bytes();
     request.push(TERMINATOR);

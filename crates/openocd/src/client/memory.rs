@@ -103,7 +103,9 @@ where
     /// - [`Error::UnexpectedReply`] when the reply does not have exactly `count` values
     ///   that fit in `width`.
     /// - [`Error::Command`] with the text `read_memory: failed to read memory` when the
-    ///   target refuses the access. Observed. The `md` commands give [`Error::NoDetail`].
+    ///   target refuses the access (OpenOCD 0.12.0; upstream master and the Espressif fork
+    ///   give the text `failed to read memory` and the code `-4`). Observed. The `md`
+    ///   commands give [`Error::NoDetail`].
     /// - See [`Error`] for the other errors.
     pub async fn read_memory(
         &mut self,
@@ -351,7 +353,7 @@ mod tests {
     /// The observed failure text of `read_memory` stays as it is.
     #[test]
     fn read_failure_keeps_the_text() {
-        let mut client = scripted(all(), &["1 read_memory: failed to read memory"]);
+        let mut client = scripted(all(), &["1 NONE read_memory: failed to read memory"]);
 
         assert!(matches!(
             block_on(client.read_memory(0, Width::Bits32, 1)),
@@ -417,7 +419,7 @@ mod tests {
             assert_sent(client, &["mdw 0x0 1"]);
         }
 
-        let mut client = scripted(none(), &["-4 "]);
+        let mut client = scripted(none(), &["-4 NONE "]);
         assert!(matches!(
             block_on(client.read_memory(0, Width::Bits32, 2)),
             Err(Error::NoDetail { code: -4 })
@@ -465,7 +467,7 @@ mod tests {
     /// Without `write_memory`, one `mw` command for each value goes in one request.
     #[test]
     fn write_with_fallback() {
-        let mut client = scripted(none(), &["0 ", "0 ", "-4 "]);
+        let mut client = scripted(none(), &["0 ", "0 ", "-4 NONE "]);
 
         block_on(client.write_memory(0x2000_0000, Width::Bits32, &[1, 2])).unwrap();
         block_on(client.write_memory(0x10, Width::Bits8, &[0xff])).unwrap();
@@ -487,7 +489,7 @@ mod tests {
     /// The observed failure text of the write path is kept.
     #[test]
     fn write_failure_keeps_the_text() {
-        let mut client = scripted(all(), &["1 write_memory: failed to write memory"]);
+        let mut client = scripted(all(), &["1 NONE write_memory: failed to write memory"]);
 
         assert!(matches!(
             block_on(client.write_memory(0, Width::Bits8, &[1])),

@@ -433,7 +433,7 @@ mod tests {
                 "0 unknown",
                 "0 halted\n",
                 "0 new-state",
-                "1 invalid command name \"nosuch\"",
+                "1 NONE invalid command name \"nosuch\"",
             ],
         );
 
@@ -470,7 +470,7 @@ mod tests {
     /// A target name cannot add a command, and a frame byte is refused before a send.
     #[test]
     fn target_name_is_not_a_script() {
-        let mut client = scripted(None, &["1 invalid command name \"x; shutdown\""]);
+        let mut client = scripted(None, &["1 NONE invalid command name \"x; shutdown\""]);
 
         assert!(matches!(
             block_on(client.target_state("x; shutdown [exit] $y")),
@@ -551,11 +551,39 @@ mod tests {
     /// The return codes of OpenOCD for run control failures give typed errors.
     #[test]
     fn run_control_failures() {
-        let mut client = scripted(None, &["-304 ", "-311 ", "-4 "]);
+        let mut client = scripted(None, &["-304 NONE ", "-311 NONE ", "-4 NONE "]);
 
         assert!(matches!(
             block_on(client.step()),
             Err(Error::TargetNotHalted { .. })
+        ));
+        assert!(matches!(
+            block_on(client.resume()),
+            Err(Error::TargetNotExamined { .. })
+        ));
+        assert!(matches!(
+            block_on(client.halt(Duration::from_millis(10))),
+            Err(Error::NoDetail { code: -4 })
+        ));
+        assert_sent(client, &["step", "resume", "halt 10"]);
+    }
+
+    /// Upstream master and the Espressif fork give the return code `1` and the code in
+    /// `errorCode`. The typed errors are the same as on 0.12.0.
+    #[test]
+    fn run_control_failures_with_error_code() {
+        let mut client = scripted(
+            None,
+            &[
+                "1 {OpenOCD -304} Error: [t.cpu] not halted",
+                "1 {OpenOCD -311} ",
+                "1 {OpenOCD -4} ",
+            ],
+        );
+
+        assert!(matches!(
+            block_on(client.step()),
+            Err(Error::TargetNotHalted { message }) if message == "Error: [t.cpu] not halted"
         ));
         assert!(matches!(
             block_on(client.resume()),
@@ -574,7 +602,7 @@ mod tests {
     fn wait_for_state_command_and_timeout() {
         let mut client = scripted(
             None,
-            &["0 ", "1 target: t.cpu wait halted fails (-4) unknown"],
+            &["0 ", "1 NONE target: t.cpu wait halted fails (-4) unknown"],
         );
 
         block_on(client.wait_for_state("t.cpu", &TargetState::Running, Duration::from_secs(2)))

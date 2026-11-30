@@ -37,9 +37,20 @@ pub enum Error {
     InvalidUtf8(FromUtf8Error),
 
     /// OpenOCD ran the command and the command failed.
+    ///
+    /// OpenOCD 0.12.0 gives the OpenOCD error code (for example `-4`) as the return code
+    /// and `NONE` as `error_code`. Upstream master and the Espressif fork give the return
+    /// code `1` and an `error_code` of the form `OpenOCD <code>`, for example
+    /// `OpenOCD -304`. [`client::Error`](crate::client::Error) reads both forms.
     Command {
         /// The Tcl return code. `1` is a usual Tcl error.
         code: i32,
+        /// The value of the Tcl variable `errorCode` after the failure, as a plain string.
+        ///
+        /// `NONE` when neither the command nor an earlier caught failure in the same request
+        /// set a code. A script that caught an earlier failure can leave the code of that
+        /// failure here.
+        error_code: String,
         /// The error text from OpenOCD.
         message: String,
     },
@@ -75,9 +86,21 @@ impl fmt::Display for Error {
             }
             Self::InvalidCommand => f.write_str("the command contains the byte 0x1a or 0x00"),
             Self::InvalidUtf8(_) => f.write_str("the frame is not valid UTF-8"),
-            Self::Command { code, message } => {
+            Self::Command {
+                code,
+                error_code,
+                message,
+            } if error_code == "NONE" => {
                 write!(f, "the command failed with code {code}: {message}")
             }
+            Self::Command {
+                code,
+                error_code,
+                message,
+            } => write!(
+                f,
+                "the command failed with code {code} ({error_code}): {message}"
+            ),
             Self::Protocol(reply) => write!(f, "unexpected reply: {reply:?}"),
             Self::InvalidList(source) => write!(f, "invalid Tcl list: {source}"),
             Self::Timeout => f.write_str("the operation did not complete in the permitted time"),

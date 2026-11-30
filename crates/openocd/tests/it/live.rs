@@ -28,7 +28,22 @@ fn commands_round_trip() {
         assert!(version.starts_with("Open On-Chip Debugger"), "{version}");
 
         let error = client.execute("bogus_command").await.unwrap_err();
-        assert!(matches!(error, Error::Command { code: 1, .. }), "{error}");
+        assert!(
+            matches!(&error, Error::Command { code: 1, error_code, .. } if error_code == "NONE"),
+            "{error}"
+        );
+
+        // A miss of `ocd_find` has no error code on 0.12.0, and `OpenOCD -603` on upstream
+        // master and the Espressif fork.
+        let error = client.execute("ocd_find nosuch.cfg").await.unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                Error::Command { code: 1, error_code, message }
+                    if message.is_empty() && (error_code == "NONE" || error_code == "OpenOCD -603")
+            ),
+            "{error:?}"
+        );
 
         let raw = client.execute_raw("bogus_command").await.unwrap();
         assert!(raw.contains("invalid command name"), "{raw}");

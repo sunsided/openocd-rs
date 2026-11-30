@@ -221,7 +221,7 @@ mod tests {
             Ok(client.tcl().execute("adapter speed").await?)
         }
 
-        let mut client = scripted(None, &["0 adapter speed: 100 kHz\n", "-4 "]);
+        let mut client = scripted(None, &["0 adapter speed: 100 kHz\n", "-4 NONE "]);
 
         assert_eq!(
             block_on(raw(&mut client)).unwrap(),
