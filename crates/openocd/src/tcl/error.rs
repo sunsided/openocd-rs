@@ -47,8 +47,9 @@ pub enum Error {
         code: i32,
         /// The value of the Tcl variable `errorCode` after the failure, as a plain string.
         ///
-        /// `NONE` when the command set no error code. A script that caught an earlier
-        /// failure can leave the code of that failure here.
+        /// `NONE` when neither the command nor an earlier caught failure in the same request
+        /// set a code. A script that caught an earlier failure can leave the code of that
+        /// failure here.
         error_code: String,
         /// The error text from OpenOCD.
         message: String,

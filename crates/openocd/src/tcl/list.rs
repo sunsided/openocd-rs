@@ -920,6 +920,15 @@ mod tests {
         }
     }
 
+    /// `split_first` reads an element before a text with characters outside ASCII.
+    #[test]
+    fn split_first_keeps_text_outside_ascii() {
+        let (element, rest) = split_first("{OpenOCD -4} Größe ✓ 端").unwrap();
+
+        assert_eq!(element, "OpenOCD -4");
+        assert_eq!(rest, " Größe ✓ 端");
+    }
+
     /// `split_first` refuses an empty text, leading whitespace and a broken element.
     #[test]
     fn split_first_refuses_bad_starts() {

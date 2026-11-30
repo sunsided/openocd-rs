@@ -63,7 +63,7 @@
 //! | `mdw 0` | `-4 NONE ` | `1 {OpenOCD -4} ` |
 //! | `read_memory 0 32 1` | `1 NONE read_memory: failed to read memory` | `1 {OpenOCD -4} failed to read memory` |
 //! | `get_reg {pc}` | `1 NONE unknown register 'pc'` | `1 {OpenOCD -304} Error: [t.cpu] not halted` |
-//! | `nosuch` | `1 NONE invalid command name "nosuch"` | the same |
+//! | `nosuch` | `1 NONE invalid command name "nosuch"` | the same as the first failure; after a caught failure, the code of that failure |
 //!
 //! [`Error::Command`] holds the return code, the value of `errorCode` and the text. The
 //! request leaves the global variables `::openocd_rs_rc` and `::openocd_rs_out` in the
