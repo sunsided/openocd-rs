@@ -18,7 +18,7 @@ cargo-fuzz = true
 [dependencies]
 futures-lite = { version = "2", default-features = false, features = ["std"] }
 libfuzzer-sys = "0.4"
-openocd = { path = "../crates/openocd" }
+openocd = { path = "../crates/openocd", features = ["svd"] }
 
 [[bin]]
 name = "client_reply"
@@ -58,6 +58,13 @@ bench = false
 [[bin]]
 name = "parse_list"
 path = "fuzz_targets/parse_list.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "svd_parse"
+path = "fuzz_targets/svd_parse.rs"
 test = false
 doc = false
 bench = false
