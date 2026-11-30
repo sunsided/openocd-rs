@@ -89,7 +89,10 @@ fn dropped_request_is_resynchronised() {
             dropped.is_none(),
             "the reply arrived before the sleep ended"
         );
+        assert!(!client.is_poisoned());
 
         assert_eq!(client.execute("set b second").await.unwrap(), "second");
+        assert_eq!(client.execute("set c third").await.unwrap(), "third");
+        assert!(!client.is_poisoned());
     });
 }
