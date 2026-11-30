@@ -47,8 +47,20 @@ openocd -c "adapter driver dummy" -c "tcl_port 6666" -c "gdb_port disabled" -c "
 task test:live
 ```
 
-The tests connect to `127.0.0.1:6666`. Set `OPENOCD_TCL_ADDR` to use another address. The
-`live tests (OpenOCD)` CI job does the same steps.
+The Tcl-RPC tests connect to `127.0.0.1:6666`. Set `OPENOCD_TCL_ADDR` to use another
+address. The `live tests (OpenOCD)` CI job does the same steps.
+
+The live tests of `openocd::process` start their own OpenOCD on free ports. They use the
+binary in the environment variable `OPENOCD`, or `openocd` on `PATH`.
+
+## The stand-in for OpenOCD
+
+`task test` needs no OpenOCD. The package `fake-openocd` in `crates/fake-openocd` has a
+small program that does what a session sees of OpenOCD: the version line, the port lines
+in the log and Tcl-RPC frames. Its integration tests are the lifecycle tests of
+`openocd::process` on Linux, macOS and Windows. The package is not published. It exists
+because Cargo gives the path of a binary only to the integration tests of the package that
+owns the binary.
 
 ## Code style
 

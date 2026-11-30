@@ -1,0 +1,26 @@
+[package]
+name = "fake-openocd"
+description = "Test helper: a stand-in for the OpenOCD binary, and the lifecycle tests that use it"
+# Not a product. Cargo gives the path of a binary (`CARGO_BIN_EXE_*`) only to the
+# integration tests of the package that owns the binary, and a binary in the `openocd`
+# package would be published with it. Thus the stand-in and its tests are in this package.
+publish = false
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# Lets the stand-in ignore SIGTERM without unsafe code.
+[target.'cfg(unix)'.dependencies]
+async-signal.workspace = true
+
+[dev-dependencies]
+async-io.workspace = true
+futures-lite.workspace = true
+openocd = { path = "../openocd", features = ["process"] }
+tokio = { workspace = true, features = ["rt"] }
+
+[lints]
+workspace = true
