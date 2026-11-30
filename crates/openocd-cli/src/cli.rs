@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use clap::{ArgMatches, Args, Parser, Subcommand};
 
-use crate::commands::rpc;
+use crate::commands::{rpc, run_control};
 use crate::failure::{Failure, Kind};
 
 /// The environment variable with the address of a running OpenOCD.
@@ -123,6 +123,24 @@ pub enum Command {
 /// The commands that talk to an OpenOCD instance.
 #[derive(Debug, Subcommand)]
 pub enum Online {
+    /// Show the version, the adapter, the transport and the targets with their states
+    Status,
+
+    /// List the targets with their states
+    Targets,
+
+    /// Halt a target and wait until it is halted
+    Halt(run_control::HaltArgs),
+
+    /// Resume a target at its current program counter
+    Resume(run_control::TargetArgs),
+
+    /// Run one instruction on a halted target
+    Step(run_control::TargetArgs),
+
+    /// Reset all targets
+    Reset(run_control::ResetArgs),
+
     /// Run one Tcl command in OpenOCD and print its reply
     Rpc(rpc::RpcArgs),
 }

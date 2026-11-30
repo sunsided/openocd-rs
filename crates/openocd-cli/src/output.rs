@@ -9,6 +9,9 @@ use serde::Serialize;
 
 use crate::failure::{Failure, Kind};
 
+/// The space between two columns of a table.
+const COLUMN_GAP: &str = "  ";
+
 /// A result that has a plain text form.
 pub trait Render {
     /// Writes the text form to `out`. The text ends with a line end.
@@ -17,6 +20,19 @@ pub trait Render {
     ///
     /// The error of `out`.
     fn render(&self, out: &mut dyn Write) -> io::Result<()>;
+}
+
+/// The result of a command that returns no data.
+#[derive(Debug, Serialize)]
+pub struct Done {
+    /// The name of the action that is complete, for example `halt`.
+    pub action: &'static str,
+}
+
+impl Render for Done {
+    fn render(&self, out: &mut dyn Write) -> io::Result<()> {
+        writeln!(out, "{}: done", self.action)
+    }
 }
 
 /// The JSON error object.
@@ -119,9 +135,67 @@ fn write_error_text(out: &mut dyn Write, failure: &Failure) -> io::Result<()> {
     writeln!(out, "error: {}", failure.message)
 }
 
+/// Writes a table with one header line. Each column is as wide as its longest cell.
+///
+/// A row with fewer cells than the header has empty cells at its end. Cells past the
+/// header are not written.
+///
+/// # Errors
+///
+/// The error of `out`.
+pub fn table(out: &mut dyn Write, header: &[&str], rows: &[Vec<String>]) -> io::Result<()> {
+    let mut widths: Vec<usize> = header.iter().map(|cell| cell.chars().count()).collect();
+
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+
+    write_row(out, header.iter().copied(), &widths)?;
+
+    for row in rows {
+        write_row(out, row.iter().map(String::as_str), &widths)?;
+    }
+
+    Ok(())
+}
+
+/// Writes one line of a table. The line has no space at its end.
+fn write_row<'a>(
+    out: &mut dyn Write,
+    cells: impl Iterator<Item = &'a str>,
+    widths: &[usize],
+) -> io::Result<()> {
+    let line = cells
+        .zip(widths)
+        .map(|(cell, width)| format!("{cell:<width$}"))
+        .collect::<Vec<_>>()
+        .join(COLUMN_GAP);
+
+    writeln!(out, "{}", line.trim_end())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Columns are aligned to the longest cell, and no line ends with a space.
+    #[test]
+    fn table_aligns_columns() {
+        let mut out = Vec::new();
+        let rows = vec![
+            vec!["t.cpu".to_owned(), "halted".to_owned()],
+            vec!["long.name.cpu".to_owned(), String::new()],
+        ];
+
+        table(&mut out, &["TARGET", "STATE"], &rows).unwrap();
+
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "TARGET         STATE\nt.cpu          halted\nlong.name.cpu\n"
+        );
+    }
 
     /// The JSON error object has the documented fields on one line.
     #[test]
