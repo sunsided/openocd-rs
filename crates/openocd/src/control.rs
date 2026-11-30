@@ -9,6 +9,9 @@
 //! - [`OpenOcdTarget`] sends the commands of the typed [`Client`](crate::client::Client).
 //! - [`MockTarget`] is a target in memory. Use it to test a harness without hardware.
 //!
+//! With the feature `process`, the module `harness` adds helpers for tests that start
+//! their own OpenOCD: one session for each test, and a wait for a marker line in the log.
+//!
 //! ```
 //! use openocd::control::{MockTarget, TargetControl};
 //!
@@ -77,6 +80,8 @@
 //! Flash, registers, breakpoints and RTT are not in the trait. Each backend type gives
 //! access to its full interface, for example [`OpenOcdTarget::client`].
 
+#[cfg(feature = "process")]
+pub mod harness;
 mod mock;
 mod openocd;
 
