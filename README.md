@@ -132,7 +132,7 @@ halt the target, write memory and erase the flash. OpenOCD 0.12.0 listens on `12
 command `bindto` changes the address. Do not make the Tcl port reachable from other
 computers. This project does not change the address.
 
-Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
+Report a vulnerability privately, as [SECURITY.md](https://github.com/sunsided/openocd-rs/blob/main/SECURITY.md) describes.
 
 ## Tests
 
