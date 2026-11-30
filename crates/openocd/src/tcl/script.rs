@@ -27,6 +27,8 @@ pub(crate) struct ScriptedStream {
     steps: VecDeque<Step>,
     /// All bytes that were written to the stream.
     pub(crate) written: Vec<u8>,
+    /// `true` when the next write must be pending one time.
+    write_blocked: bool,
 }
 
 impl ScriptedStream {
@@ -38,6 +40,11 @@ impl ScriptedStream {
     /// Adds a read that is pending one time.
     pub(crate) fn push_pending(&mut self) {
         self.steps.push_back(Step::Pending);
+    }
+
+    /// Makes the next write pending one time. That write accepts no bytes.
+    pub(crate) fn block_next_write(&mut self) {
+        self.write_blocked = true;
     }
 
     /// Adds a read that fails.
@@ -80,9 +87,15 @@ impl AsyncRead for ScriptedStream {
 impl AsyncWrite for ScriptedStream {
     fn poll_write(
         mut self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
+        cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
+        if self.write_blocked {
+            self.write_blocked = false;
+            cx.waker().wake_by_ref();
+            return Poll::Pending;
+        }
+
         self.written.extend_from_slice(buf);
         Poll::Ready(Ok(buf.len()))
     }
