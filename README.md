@@ -5,10 +5,10 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 
 | Crate | Purpose | State |
 |---|---|---|
-| [`openocd`](crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client in progress |
+| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client in progress |
 | `openocd-cli` | Command line tool | Planned |
 
-The terms that this project uses are defined in the [glossary](GLOSSARY.md).
+The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
 
 ## Example
 
