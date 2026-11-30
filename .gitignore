@@ -1,3 +1,5 @@
 lcov.info
 target/
 **/*.rs.bk
+# Worktrees of coding agents.
+.claude/worktrees/
