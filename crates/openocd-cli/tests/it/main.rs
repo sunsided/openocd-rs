@@ -7,6 +7,7 @@
 //! - `attach` and `spawn`: the two ways to get an OpenOCD instance.
 //! - `run_control`, `flash` and `discovery`: the commands of these groups.
 //! - `streams`: `events` and the RTT commands.
+//! - `live`: ignored tests against a real OpenOCD with the dummy adapter.
 //!
 //! The modules are test code as a whole, so that the helpers can unwrap.
 
@@ -16,6 +17,8 @@ mod attach;
 mod discovery;
 #[cfg(test)]
 mod flash;
+#[cfg(test)]
+mod live;
 #[cfg(test)]
 mod run_control;
 #[cfg(test)]
