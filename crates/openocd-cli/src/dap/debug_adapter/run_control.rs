@@ -21,7 +21,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{DebugAdapter, Link};
+use super::{DebugAdapter, LineBase, Link};
 use crate::dap::config;
 use crate::dap::mi::{self, Tuple};
 use crate::failure::{Failure, Kind};
@@ -92,9 +92,9 @@ struct Frame {
     /// The source file, when GDB knows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<Source>,
-    /// The line, starting at 1. 0 when the frame has no source.
+    /// The line in the base of the DAP client. 0 when the frame has no source.
     line: i64,
-    /// The column. GDB gives none: 1 with a source, else 0.
+    /// The column. GDB gives none: the first column with a source, else 0.
     column: i64,
     /// The address of the program counter, as GDB writes it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -286,7 +286,7 @@ impl DebugAdapter<'_> {
             .await;
 
         match results {
-            Ok(results) => Ok(json!({ "stackFrames": frames(&results, thread) })),
+            Ok(results) => Ok(json!({ "stackFrames": frames(&results, thread, self.lines) })),
             Err(failure) if failure.message.contains(NO_MORE_FRAMES) => {
                 Ok(json!({ "stackFrames": [] }))
             }
@@ -299,7 +299,7 @@ impl DebugAdapter<'_> {
     /// # Errors
     ///
     /// A usage [`Failure`] before `launch` or `attach`.
-    fn require_connection(&self) -> Result<(), Failure> {
+    pub(super) fn require_connection(&self) -> Result<(), Failure> {
         if self.target.connected() {
             Ok(())
         } else {
@@ -308,6 +308,25 @@ impl DebugAdapter<'_> {
                 "no target: send launch or attach first",
             ))
         }
+    }
+
+    /// Checks that GDB is connected to a halted target. GDB refuses the commands of
+    /// memory, registers and variables while the target runs (observed with GDB 17.1).
+    ///
+    /// # Errors
+    ///
+    /// A usage [`Failure`] before `launch` or `attach`, or while the target runs.
+    pub(super) fn require_halted(&self) -> Result<(), Failure> {
+        self.require_connection()?;
+
+        if self.target.running() {
+            return Err(Failure::new(
+                Kind::Usage,
+                "the target runs: send pause first",
+            ));
+        }
+
+        Ok(())
     }
 
     /// Handles `*running`: the target runs. Sends `continued` when no request caused it.
@@ -408,8 +427,9 @@ fn octal(text: &str) -> Option<i64> {
     i64::from_str_radix(text, 8).ok()
 }
 
-/// Converts the result of `-stack-list-frames` into DAP frames of `thread`.
-fn frames(results: &Tuple, thread: i64) -> Vec<Frame> {
+/// Converts the result of `-stack-list-frames` into DAP frames of `thread`, with the
+/// lines and columns in the base `lines`.
+fn frames(results: &Tuple, thread: i64, lines: LineBase) -> Vec<Frame> {
     let stack = results
         .get("stack")
         .and_then(mi::Value::as_list)
@@ -418,13 +438,13 @@ fn frames(results: &Tuple, thread: i64) -> Vec<Frame> {
     stack
         .iter()
         .filter_map(mi::Value::as_tuple)
-        .filter_map(|frame| self::frame(frame, thread))
+        .filter_map(|frame| self::frame(frame, thread, lines))
         .collect()
 }
 
 /// Converts one GDB frame. Returns `None` when its level is not a number or its id does
 /// not fit.
-fn frame(frame: &Tuple, thread: i64) -> Option<Frame> {
+fn frame(frame: &Tuple, thread: i64, lines: LineBase) -> Option<Frame> {
     let level: i64 = frame.text("level")?.parse().ok()?;
     let id = thread.checked_mul(FRAMES_PER_THREAD)?.checked_add(level)?;
     let source = frame.text("fullname").map(|path| Source {
@@ -435,12 +455,17 @@ fn frame(frame: &Tuple, thread: i64) -> Option<Frame> {
         .text("line")
         .and_then(|line| line.parse().ok())
         .filter(|_| source.is_some())
-        .unwrap_or(0);
+        .map_or(0, |line| lines.line_out(line));
+    let column = if source.is_some() {
+        lines.column_out(1)
+    } else {
+        0
+    };
 
     Some(Frame {
         id,
         name: frame.text("func").unwrap_or("??").to_owned(),
-        column: i64::from(source.is_some()),
+        column,
         source,
         line,
         instruction_pointer_reference: frame.text("addr").map(ToOwned::to_owned),
@@ -507,7 +532,8 @@ mod tests {
             r#"4^done,stack=[frame={level="0",addr="0x08000100",func="main",file="main.c",fullname="/src/main.c",line="10"},frame={level="1",addr="0x08000080"},frame={level="x"}]"#,
         );
 
-        let frames = frames(&stack, 2);
+        let frames = frames(&stack, 2, LineBase::default());
+        let from_zero = frames_json(&stack, LineBase::new(false, false));
         let json = serde_json::to_value(&frames).unwrap();
 
         assert_eq!(frames.len(), 2);
@@ -522,5 +548,15 @@ mod tests {
             json!({ "id": 2_000_001, "name": "??", "line": 0, "column": 0,
                     "instructionPointerReference": "0x08000080" })
         );
+        assert_eq!(
+            (from_zero[0]["line"].clone(), from_zero[0]["column"].clone()),
+            (json!(9), json!(0))
+        );
+        assert_eq!(from_zero[1]["line"], 0);
+    }
+
+    /// Returns the JSON of the frames of `stack` for thread 2 in the base `lines`.
+    fn frames_json(stack: &Tuple, lines: LineBase) -> Value {
+        serde_json::to_value(frames(stack, 2, lines)).unwrap()
     }
 }

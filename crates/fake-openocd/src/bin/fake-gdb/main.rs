@@ -20,14 +20,21 @@
 //! Without `-gdb-set mi-async on`, `-exec-interrupt` fails while the target runs. A real
 //! GDB does not read commands in that state. As GDB 17.1 does, `-thread-info` fails while
 //! the target runs, and `-stack-list-frames` fails for a first frame after the stack.
+//!
+//! [`memory`] has the memory of the target. As GDB 17.1 does, the memory commands fail
+//! while the target runs, and `-gdb-set may-write-memory off` makes a write fail.
 
 #![forbid(unsafe_code)]
+
+mod memory;
 
 use std::env;
 use std::io::{self, BufRead, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::ExitCode;
 use std::time::Duration;
+
+use memory::Memory;
 
 /// The name of the environment variable that selects failure cases.
 const BEHAVIOUR: &str = "FAKE_GDB";
@@ -38,8 +45,15 @@ const FRAME: &str = r#"frame={addr="0x08000100",func="main",args=[],file="main.c
 /// The time limit of the connection to the target.
 const CONNECT_LIMIT: Duration = Duration::from_secs(5);
 
+/// The refusal of a command that needs a halted target (observed with GDB 17.1).
+const RUNNING: &str = "Cannot execute this command while the target is running.\nUse the \"interrupt\" command to stop the target\nand then try again.";
+
 /// The state of the fake target and of the fake GDB.
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one independent setting of GDB or state of the target"
+)]
 struct Fake {
     /// The connection to the target. `None` before `-target-select` and after the
     /// detach.
@@ -50,6 +64,10 @@ struct Fake {
     running: bool,
     /// `-gdb-version` reports GDB 8.3.
     old: bool,
+    /// `-gdb-set may-write-memory off` was sent last.
+    no_memory_writes: bool,
+    /// The memory of the target.
+    memory: Memory,
 }
 
 /// Plays GDB until `-gdb-exit` or the end of the input.
@@ -117,9 +135,11 @@ fn split(line: &str) -> (&str, &str, &str) {
     (token, command, rest)
 }
 
-/// Escapes `\` and `"` for a C string.
+/// Escapes `\`, `"` and line ends for a C string.
 fn escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('"', "\\\"")
+    text.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
 }
 
 impl Fake {
@@ -127,10 +147,7 @@ impl Fake {
     fn answer(&mut self, token: &str, command: &str, rest: &str) -> Vec<String> {
         match command {
             "-gdb-version" => vec![self.version(), format!("{token}^done")],
-            "-gdb-set" => {
-                self.async_mode |= rest == "mi-async on";
-                vec![format!("{token}^done")]
-            }
+            "-gdb-set" => vec![self.set(token, rest)],
             "-file-exec-and-symbols" | "-interpreter-exec" => vec![format!("{token}^done")],
             "-gdb-exit" => vec![format!("{token}^exit")],
             "-target-select" => self.connect(token, rest),
@@ -151,8 +168,74 @@ impl Fake {
             }
             "-exec-finish" => self.step(token, "function-finished"),
             "-target-detach" => self.detach(token),
+            "-data-read-memory-bytes" | "-data-write-memory-bytes" | "-data-disassemble" => {
+                vec![self.memory_command(token, command, rest)]
+            }
             _ => vec![error(token, &format!("Undefined MI command: {command}"))],
         }
+    }
+
+    /// Answers `-gdb-set` for the settings that `ocdctl dap` changes.
+    fn set(&mut self, token: &str, rest: &str) -> String {
+        match rest {
+            "mi-async on" => self.async_mode = true,
+            "may-write-memory off" => self.no_memory_writes = true,
+            "may-write-memory on" => self.no_memory_writes = false,
+            _ => {}
+        }
+
+        format!("{token}^done")
+    }
+
+    /// Answers a memory command. GDB refuses each of them while the target runs, and the
+    /// disassembly then reports the start address as not readable (observed with GDB 17.1).
+    fn memory_command(&mut self, token: &str, command: &str, rest: &str) -> String {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+
+        match (command, words.as_slice()) {
+            ("-data-disassemble", ["-s", start, "-e", end, "--", "5"]) => {
+                match (memory::number(start), memory::number(end)) {
+                    (Some(start), _) if self.running => error(
+                        token,
+                        &format!("Cannot access memory at address {start:#x}"),
+                    ),
+                    (Some(start), Some(end)) => Memory::disassemble(token, start, end),
+                    _ => error(token, "fake-gdb: bad -data-disassemble arguments"),
+                }
+            }
+            _ if self.running => error(token, RUNNING),
+            ("-data-read-memory-bytes", [address, count]) => {
+                match (memory::number(address), count.parse()) {
+                    (Some(address), Ok(count)) => self.memory.read(token, address, count),
+                    _ => error(token, "fake-gdb: bad -data-read-memory-bytes arguments"),
+                }
+            }
+            ("-data-write-memory-bytes", [address, contents]) => {
+                self.write_memory(token, address, contents)
+            }
+            _ => error(token, &format!("fake-gdb: bad arguments for {command}")),
+        }
+    }
+
+    /// Answers `-data-write-memory-bytes`. The text of the refusal is the one of GDB 17.1
+    /// for a write in an expression (observed).
+    fn write_memory(&mut self, token: &str, address: &str, contents: &str) -> String {
+        let (Some(address), Some(bytes)) = (memory::number(address), memory::unhex(contents))
+        else {
+            return error(token, "fake-gdb: bad -data-write-memory-bytes arguments");
+        };
+
+        if self.no_memory_writes {
+            return error(
+                token,
+                &format!(
+                    "Writing to memory is not allowed (addr {address:#x}, len {})",
+                    bytes.len()
+                ),
+            );
+        }
+
+        self.memory.write(token, address, &bytes)
     }
 
     /// Returns the console record of `-gdb-version`.

@@ -282,6 +282,13 @@ fn initialize_starts_gdb() {
     let capabilities = dap.initialize();
 
     assert_eq!(capabilities["supportsConfigurationDoneRequest"], true);
+    for capability in [
+        "supportsReadMemoryRequest",
+        "supportsWriteMemoryRequest",
+        "supportsDisassembleRequest",
+    ] {
+        assert_eq!(capabilities[capability], true, "{capability}");
+    }
     dap.wait_stderr("gdb: 1-gdb-version");
     dap.wait_stderr("gdb: 2-gdb-set mi-async on");
     assert_eq!(dap.success("threads", &json!({})), json!({ "threads": [] }));
@@ -701,4 +708,161 @@ fn live_gdb_initialize() {
 
     assert_eq!(dap.success("disconnect", &json!({})), Value::Null);
     assert_eq!(dap.wait(), Some(0), "{}", dap.stderr());
+}
+
+/// `readMemory` gives the readable bytes from the start in base64 and counts the rest.
+/// A start that GDB cannot read gives only unreadable bytes.
+#[test]
+fn read_memory_gives_the_readable_part() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    let edge = dap.success(
+        "readMemory",
+        &json!({ "memoryReference": "0x20000ff0", "offset": 12, "count": 8 }),
+    );
+    let outside = dap.success(
+        "readMemory",
+        &json!({ "memoryReference": "0x40000000", "count": 4 }),
+    );
+    let too_large = dap.failure(
+        "readMemory",
+        &json!({ "memoryReference": "0x20000000", "count": 1_000_000 }),
+    );
+
+    assert_eq!(
+        edge,
+        json!({ "address": "0x20000ffc", "data": "/P3+/w==", "unreadableBytes": 4 })
+    );
+    assert_eq!(
+        outside,
+        json!({ "address": "0x40000000", "data": "", "unreadableBytes": 4 })
+    );
+    assert!(too_large.contains("limit"), "{too_large}");
+    dap.wait_stderr("-data-read-memory-bytes 0x20000ffc 8");
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `writeMemory` writes the decoded bytes, and a read gives them back. GDB refuses a write
+/// to flash, and the debug adapter refuses data that is not base64.
+#[test]
+fn write_memory_writes_ram_only() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    let written = dap.success(
+        "writeMemory",
+        &json!({ "memoryReference": "0x20000010", "data": "AQID" }),
+    );
+    let read = dap.success(
+        "readMemory",
+        &json!({ "memoryReference": "0x20000010", "count": 3 }),
+    );
+    let flash = dap.failure(
+        "writeMemory",
+        &json!({ "memoryReference": "0x08000000", "data": "AQID" }),
+    );
+    let garbage = dap.failure(
+        "writeMemory",
+        &json!({ "memoryReference": "0x20000010", "data": "not base64!" }),
+    );
+
+    assert_eq!(written, json!({ "bytesWritten": 3 }));
+    assert_eq!(read["data"], "AQID");
+    assert!(flash.contains("flash memory"), "{flash}");
+    assert!(garbage.contains("base64"), "{garbage}");
+    dap.wait_stderr("-data-write-memory-bytes 0x20000010 010203");
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// Memory requests need a halted target, as GDB does.
+#[test]
+fn memory_needs_a_halted_target() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+    dap.success("continue", &json!({ "threadId": 1 }));
+
+    for (request, arguments) in [
+        (
+            "readMemory",
+            json!({ "memoryReference": "0x20000000", "count": 4 }),
+        ),
+        (
+            "writeMemory",
+            json!({ "memoryReference": "0x20000000", "data": "AA==" }),
+        ),
+        (
+            "disassemble",
+            json!({ "memoryReference": "0x08000100", "instructionCount": 1 }),
+        ),
+    ] {
+        let message = dap.failure(request, &arguments);
+
+        assert!(message.contains("pause"), "{request}: {message}");
+    }
+
+    assert!(!dap.stderr().contains("-data-"), "{}", dap.stderr());
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `disassemble` gives exactly `instructionCount` instructions around the address, with
+/// the source lines of GDB. Positions that GDB cannot read are invalid instructions.
+#[test]
+fn disassemble_gives_the_window() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    let body = dap.success(
+        "disassemble",
+        &json!({ "memoryReference": "0x08000100", "instructionOffset": -2, "instructionCount": 6 }),
+    );
+    let outside = dap.success(
+        "disassemble",
+        &json!({ "memoryReference": "0x40000000", "instructionCount": 2 }),
+    );
+    let instructions = body["instructions"].as_array().unwrap();
+    let addresses: Vec<&str> = instructions
+        .iter()
+        .map(|instruction| instruction["address"].as_str().unwrap())
+        .collect();
+
+    assert_eq!(
+        addresses,
+        [
+            "0x080000fc",
+            "0x080000fe",
+            "0x08000100",
+            "0x08000102",
+            "0x08000104",
+            "0x08000106"
+        ]
+    );
+    assert_eq!(instructions[0].get("line"), None, "{body}");
+    assert_eq!(instructions[2]["line"], 10, "{body}");
+    assert_eq!(instructions[2]["location"]["path"], "/src/main.c", "{body}");
+    assert_eq!(instructions[2]["instructionBytes"], "00 00", "{body}");
+    assert_eq!(outside["instructions"][1]["presentationHint"], "invalid");
+    dap.wait_stderr("-data-disassemble -s 0x80000f8 -e 0x8000100 -- 5");
+    dap.wait_stderr("-data-disassemble -s 0x8000100 -e 0x8000110 -- 5");
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// A DAP client that counts lines from 0 gets the lines of GDB minus 1.
+#[test]
+fn lines_follow_the_client_base() {
+    let (_listener, address) = gdb_port();
+    let mut dap = Dap::fake(&[]);
+    dap.success(
+        "initialize",
+        &json!({ "adapterID": "ocdctl", "linesStartAt1": false, "columnsStartAt1": false }),
+    );
+    dap.success("attach", &json!({ "gdbAddress": address }));
+    dap.success("configurationDone", &json!({}));
+    dap.event("stopped");
+
+    let body = dap.success("stackTrace", &json!({ "threadId": 1 }));
+
+    assert_eq!(body["stackFrames"][0]["line"], 9, "{body}");
+    assert_eq!(body["stackFrames"][0]["column"], 0, "{body}");
+    assert_eq!(dap.close_input(), Some(0));
 }

@@ -7,6 +7,7 @@
 //! `docs/adr/0001-dap-adapter.md` gives the reasons.
 //!
 //! - [`protocol`] has the framing and the message types of DAP.
+//! - [`base64`] encodes and decodes the memory contents of DAP.
 //! - [`mi`] parses the output of GDB/MI.
 //! - [`gdb`] starts GDB and reads its output.
 //! - [`config`] reads the arguments of `launch` and `attach`.
@@ -40,6 +41,7 @@
 //! signal. In each case it detaches GDB, stops GDB and stops the session that it started.
 //! A second signal kills them.
 
+pub mod base64;
 pub mod config;
 pub mod debug_adapter;
 pub mod gdb;

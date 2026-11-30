@@ -8,10 +8,10 @@ use async_io::Timer;
 
 use openocd::client::ProgramOptions;
 use openocd::process::Port;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{DebugAdapter, Link};
+use super::{DebugAdapter, LineBase, Link};
 use crate::cli::Plan;
 use crate::dap::config::{self, Attach, Launch};
 use crate::dap::gdb::{self, Gdb};
@@ -26,9 +26,31 @@ const START_END_POLL: Duration = Duration::from_millis(50);
 /// a GDB that refused `-i=mi3`.
 const START_END_POLLS: u32 = 20;
 
+/// The arguments of `initialize` that the debug adapter reads.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitializeArguments {
+    /// The DAP client counts lines from 1. The default is `true`.
+    #[serde(default = "yes")]
+    lines_start_at1: bool,
+
+    /// The DAP client counts columns from 1. The default is `true`.
+    #[serde(default = "yes")]
+    columns_start_at1: bool,
+}
+
+/// Returns `true`, the default of the line bases.
+const fn yes() -> bool {
+    true
+}
+
 /// The DAP capabilities of the debug adapter. Each other capability is off.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one independent capability flag of DAP"
+)]
 struct Capabilities {
     /// The debug adapter takes `configurationDone`.
     supports_configuration_done_request: bool,
@@ -38,6 +60,15 @@ struct Capabilities {
 
     /// `next` and `stepIn` take the granularity `instruction`.
     supports_stepping_granularity: bool,
+
+    /// The debug adapter takes `readMemory`.
+    supports_read_memory_request: bool,
+
+    /// The debug adapter takes `writeMemory`.
+    supports_write_memory_request: bool,
+
+    /// The debug adapter takes `disassemble`.
+    supports_disassemble_request: bool,
 }
 
 /// One thread in the response to `threads`.
@@ -55,12 +86,16 @@ impl DebugAdapter<'_> {
     ///
     /// # Errors
     ///
-    /// A [`Failure`] when GDB is not found, does not start, is older than version 9, or
-    /// when `initialize` was sent before.
-    pub(super) async fn initialize(&mut self) -> Result<Value, Failure> {
+    /// A [`Failure`] when the arguments are invalid, GDB is not found, does not start, is
+    /// older than version 9, or when `initialize` was sent before.
+    pub(super) async fn initialize(&mut self, arguments: &Value) -> Result<Value, Failure> {
+        let arguments: InitializeArguments = config::read(arguments)?;
+
         if self.gdb.is_some() {
             return Err(Failure::new(Kind::Usage, "initialize was sent before"));
         }
+
+        self.lines = LineBase::new(arguments.lines_start_at1, arguments.columns_start_at1);
 
         let started = self.start_gdb().await;
 
@@ -75,6 +110,9 @@ impl DebugAdapter<'_> {
             supports_configuration_done_request: true,
             supports_restart_request: true,
             supports_stepping_granularity: true,
+            supports_read_memory_request: true,
+            supports_write_memory_request: true,
+            supports_disassemble_request: true,
         }))
     }
 

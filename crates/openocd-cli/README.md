@@ -285,11 +285,26 @@ The debug adapter ignores the other fields, for example `type`, `request` and `n
 | `next`, `stepIn`, `stepOut` | `-exec-next`, `-exec-step`, `-exec-finish` for the thread. With the granularity `instruction`, `next` and `stepIn` use `-exec-next-instruction` and `-exec-step-instruction` |
 | `restart` | Resets the target: `monitor reset halt` through GDB, then a flush of the register cache of GDB. The DAP event `stopped` with the reason `entry` follows. A running target is halted first |
 | `stackTrace` | The frames of `-stack-list-frames`, with the source file and line when GDB knows them. A page after the last frame is empty |
+| `readMemory` | `-data-read-memory-bytes`. The data is the readable part from the start, in base64. The rest is `unreadableBytes`. At most 32 KiB for each request |
+| `writeMemory` | `-data-write-memory-bytes`. At most 32 KiB for each request. GDB writes all bytes or none, thus `allowPartial` has no effect |
+| `disassemble` | `-data-disassemble` with source lines. The response has exactly `instructionCount` instructions, at most 1024. A position that GDB cannot disassemble is an instruction with the `presentationHint` `invalid` |
 | `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started. A running target is halted first, because GDB refuses to detach from it |
 
 The DAP capabilities are `supportsConfigurationDoneRequest`, `supportsRestartRequest`
-(the reset) and `supportsSteppingGranularity`. The debug adapter refuses each other DAP
-request. Breakpoints, scopes, variables, memory and disassembly are not part of it yet.
+(the reset), `supportsSteppingGranularity`, `supportsReadMemoryRequest`,
+`supportsWriteMemoryRequest` and `supportsDisassembleRequest`. The debug adapter refuses
+each other DAP request. Breakpoints, scopes and variables are not part of it yet.
+
+A memory reference is an address: `0x` and hexadecimal digits, or decimal digits. The
+memory requests and `disassemble` need a halted target, because GDB refuses them while the
+target runs. `writeMemory` changes the target memory. The debug adapter writes only when
+the DAP client sends the request. GDB refuses writes to a flash region of the memory map
+that OpenOCD gives. A memory read with a CMSIS-DAP adapter can be slow (about 7 KiB/s on a
+SAMD21), thus a large read can need a larger `--timeout`. `disassemble` estimates the start
+of the instructions before the address with 4 bytes for each instruction. On a target with
+instructions of different lengths, the first instructions of such a window can be wrong.
+
+Lines and columns follow `linesStartAt1` and `columnsStartAt1` of `initialize`.
 
 GDB thread numbers are the DAP thread ids. Without an RTOS, OpenOCD gives GDB one thread
 for the target behind the GDB port. With `-rtos hwthread`, each core of the target is a

@@ -9,7 +9,9 @@
 //! - [`run_control`] has the run-control requests and the events of the execution
 //!   records.
 //! - [`stop`] has `disconnect` and the end of GDB and of the session.
+//! - [`memory`] has `readMemory`, `writeMemory` and `disassemble`.
 
+mod memory;
 mod run_control;
 mod start;
 mod stop;
@@ -70,6 +72,56 @@ struct Target {
     thread: Option<i64>,
 }
 
+/// The first line and column number of the DAP client, from `initialize`.
+///
+/// GDB counts lines from 1. A DAP client counts from 1 unless it sends
+/// `linesStartAt1: false` or `columnsStartAt1: false`, and then from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineBase {
+    /// The DAP client counts lines from 1.
+    lines_from_one: bool,
+    /// The DAP client counts columns from 1.
+    columns_from_one: bool,
+}
+
+impl Default for LineBase {
+    /// The DAP default: lines and columns from 1.
+    fn default() -> Self {
+        Self::new(true, true)
+    }
+}
+
+impl LineBase {
+    /// Makes the base from the values of `initialize`.
+    #[must_use]
+    pub const fn new(lines_from_one: bool, columns_from_one: bool) -> Self {
+        Self {
+            lines_from_one,
+            columns_from_one,
+        }
+    }
+
+    /// Converts a line of GDB into a line of the DAP client.
+    #[must_use]
+    pub const fn line_out(self, line: i64) -> i64 {
+        if self.lines_from_one {
+            line
+        } else {
+            line.saturating_sub(1)
+        }
+    }
+
+    /// Converts a column that counts from 1 into a column of the DAP client.
+    #[must_use]
+    pub const fn column_out(self, column: i64) -> i64 {
+        if self.columns_from_one {
+            column
+        } else {
+            column.saturating_sub(1)
+        }
+    }
+}
+
 /// The debug adapter: the DAP side, the GDB process and the session.
 #[derive(Debug)]
 pub struct DebugAdapter<'a> {
@@ -119,6 +171,9 @@ pub struct DebugAdapter<'a> {
     /// The state of the target.
     target: Target,
 
+    /// The line base of the DAP client.
+    lines: LineBase,
+
     /// The body of the last successful `threads` response. GDB refuses `-thread-info`
     /// while the target runs (observed with GDB 17.1), and the DAP client then gets this
     /// list.
@@ -155,6 +210,7 @@ impl<'a> DebugAdapter<'a> {
                 expect_running: false,
                 thread: None,
             },
+            lines: LineBase::new(true, true),
             threads: Value::Null,
         }
     }
@@ -397,19 +453,35 @@ impl<'a> DebugAdapter<'a> {
         let arguments = &request.arguments;
 
         match request.command.as_str() {
-            "initialize" => self.initialize().await,
+            "initialize" => self.initialize(arguments).await,
             "launch" => self.launch(arguments).await,
             "attach" => self.attach(arguments).await,
             "configurationDone" => Ok(self.configuration_done()),
             "threads" => self.threads().await,
             "disconnect" => self.disconnect().await,
-            other => self.run_control(other, arguments).await.unwrap_or_else(|| {
-                Err(Failure::new(
-                    Kind::Unsupported,
-                    format!("ocdctl dap does not support the request `{other}`"),
-                ))
-            }),
+            other => match self.run_control(other, arguments).await {
+                Some(result) => result,
+                None => self.views(other, arguments).await.unwrap_or_else(|| {
+                    Err(Failure::new(
+                        Kind::Unsupported,
+                        format!("ocdctl dap does not support the request `{other}`"),
+                    ))
+                }),
+            },
         }
+    }
+
+    /// Answers the requests for memory, disassembly, breakpoints and variables. Returns
+    /// `None` for each other request.
+    async fn views(&mut self, command: &str, arguments: &Value) -> Option<Result<Value, Failure>> {
+        let result = match command {
+            "readMemory" => self.read_memory(arguments).await,
+            "writeMemory" => self.write_memory(arguments).await,
+            "disassemble" => self.disassemble(arguments).await,
+            _ => return None,
+        };
+
+        Some(result)
     }
 
     /// Sends the response to `request` with `outcome`.
