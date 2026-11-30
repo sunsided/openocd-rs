@@ -1,0 +1,256 @@
+{
+  "name": "ocdctl",
+  "displayName": "ocdctl debug adapter",
+  "description": "Debug type ocdctl: starts `ocdctl dap`, a debug adapter for OpenOCD and GDB.",
+  "version": "0.1.0",
+  "publisher": "sunsided",
+  "license": "EUPL-1.2 OR MIT OR Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sunsided/openocd-rs"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onDebugResolve:ocdctl"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "ocdctl",
+      "properties": {
+        "ocdctl.path": {
+          "type": "string",
+          "default": "ocdctl",
+          "description": "The ocdctl program. A name without a directory is found on PATH."
+        },
+        "ocdctl.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "dap"
+          ],
+          "description": "The arguments for ocdctl. They must contain the command dap, for example [\"-v\", \"dap\", \"--gdb\", \"arm-none-eabi-gdb\"]."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "ocdctl",
+        "label": "ocdctl (OpenOCD and GDB)",
+        "languages": [
+          "c",
+          "cpp",
+          "rust"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "openocdArgs"
+            ],
+            "properties": {
+              "openocdArgs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The arguments for OpenOCD: -f <SCRIPT>, -c <COMMAND> and -s <DIR>, in the sequence of the OpenOCD command line. At least one -f or -c is necessary."
+              },
+              "program": {
+                "type": "string",
+                "description": "The ELF file. GDB reads its symbols."
+              },
+              "flash": {
+                "type": "boolean",
+                "default": false,
+                "description": "Write program to flash before GDB connects. This erases each flash sector that the image touches."
+              },
+              "rtt": {
+                "type": "object",
+                "description": "Show RTT up-channels as output. The debug adapter sets up RTT in OpenOCD and starts one RTT server for each channel.",
+                "required": [
+                  "address",
+                  "size"
+                ],
+                "properties": {
+                  "address": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "description": "The start of the search range for the control block. A string can be hexadecimal with 0x."
+                  },
+                  "size": {
+                    "type": "number",
+                    "description": "The size of the search range in bytes."
+                  },
+                  "id": {
+                    "type": "string",
+                    "default": "SEGGER RTT",
+                    "description": "The ID of the control block."
+                  },
+                  "channels": {
+                    "type": "array",
+                    "description": "The up-channels. The default is channel 0 as stdout.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "channel"
+                      ],
+                      "properties": {
+                        "channel": {
+                          "type": "number",
+                          "description": "The channel number."
+                        },
+                        "category": {
+                          "type": "string",
+                          "default": "stdout",
+                          "description": "The category of the output events."
+                        },
+                        "port": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 65535,
+                          "description": "The TCP port of the RTT server. The default is a free port of this computer."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "gdbAddress": {
+                "type": "string",
+                "default": "127.0.0.1:3333",
+                "description": "The address of the GDB port of OpenOCD, as host:port."
+              },
+              "program": {
+                "type": "string",
+                "description": "The ELF file. GDB reads its symbols."
+              },
+              "tclAddress": {
+                "type": "string",
+                "description": "The address of the Tcl port of OpenOCD, as host:port. rtt needs it."
+              },
+              "rtt": {
+                "type": "object",
+                "description": "Show RTT up-channels as output. The debug adapter sets up RTT in OpenOCD and starts one RTT server for each channel. Needs tclAddress.",
+                "required": [
+                  "address",
+                  "size"
+                ],
+                "properties": {
+                  "address": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "description": "The start of the search range for the control block. A string can be hexadecimal with 0x."
+                  },
+                  "size": {
+                    "type": "number",
+                    "description": "The size of the search range in bytes."
+                  },
+                  "id": {
+                    "type": "string",
+                    "default": "SEGGER RTT",
+                    "description": "The ID of the control block."
+                  },
+                  "channels": {
+                    "type": "array",
+                    "description": "The up-channels. The default is channel 0 as stdout.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "channel"
+                      ],
+                      "properties": {
+                        "channel": {
+                          "type": "number",
+                          "description": "The channel number."
+                        },
+                        "category": {
+                          "type": "string",
+                          "default": "stdout",
+                          "description": "The category of the output events."
+                        },
+                        "port": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 65535,
+                          "description": "The TCP port of the RTT server. The default is a free port of this computer."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "ocdctl",
+            "request": "attach",
+            "name": "Attach to OpenOCD",
+            "gdbAddress": "127.0.0.1:3333",
+            "program": "${workspaceFolder}/firmware.elf"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "ocdctl: Launch",
+            "description": "Start OpenOCD and connect GDB to it.",
+            "body": {
+              "type": "ocdctl",
+              "request": "launch",
+              "name": "Launch with OpenOCD",
+              "openocdArgs": [
+                "-f",
+                "^\"${1:board/stm32f3discovery.cfg}\""
+              ],
+              "program": "^\"\\${workspaceFolder}/${2:firmware.elf}\""
+            }
+          },
+          {
+            "label": "ocdctl: Attach",
+            "description": "Connect GDB to an OpenOCD that runs already.",
+            "body": {
+              "type": "ocdctl",
+              "request": "attach",
+              "name": "Attach to OpenOCD",
+              "gdbAddress": "${1:127.0.0.1:3333}",
+              "program": "^\"\\${workspaceFolder}/${2:firmware.elf}\""
+            }
+          },
+          {
+            "label": "ocdctl: Attach with RTT",
+            "description": "Connect GDB to a running OpenOCD and show RTT channel 0.",
+            "body": {
+              "type": "ocdctl",
+              "request": "attach",
+              "name": "Attach with RTT",
+              "gdbAddress": "${1:127.0.0.1:3333}",
+              "tclAddress": "${2:127.0.0.1:6666}",
+              "program": "^\"\\${workspaceFolder}/${3:firmware.elf}\"",
+              "rtt": {
+                "address": "${4:0x20000000}",
+                "size": 16
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

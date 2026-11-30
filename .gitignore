@@ -3,3 +3,6 @@ target/
 **/*.rs.bk
 # Worktrees of coding agents.
 .claude/worktrees/
+# VS Code extension packages and npm dependencies.
+*.vsix
+node_modules/
