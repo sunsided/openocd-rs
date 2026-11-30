@@ -16,7 +16,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -64,11 +64,11 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # install-action has no manifest for these tools and installs them with cargo-binstall.
-      # The versions are explicit, so a new release does not change the job.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: clippy-sarif@0.8.0,sarif-fmt@0.8.0
+      # install-action has no manifest for these tools, and its cargo-binstall fallback failed
+      # on a GitHub download (status 618). `cargo install` builds them; rust-cache keeps
+      # ~/.cargo/bin, so later runs skip the build. The versions are explicit.
+      - name: Install clippy-sarif and sarif-fmt
+        run: cargo install --locked clippy-sarif@0.8.0 sarif-fmt@0.8.0
       # No -D warnings: findings become alerts here. The blocking clippy job is in ci.yml and
       # uses the same flags. `shell: bash` sets pipefail, so a compile error fails the step.
       - name: Run clippy
