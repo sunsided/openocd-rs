@@ -140,6 +140,10 @@ impl ProbeRsTarget {
     /// for example `STM32F303VCTx`, enable the feature `builtin-targets` on a probe-rs
     /// 0.32 dependency of your crate. Cargo then enables it for this crate too.
     ///
+    /// Without the feature `probe-rs-cmsisdap-v1` of this crate, probe-rs does not find
+    /// CMSIS-DAP v1 adapters. These adapters use USB HID, for example many `DAPLink`
+    /// clones. CMSIS-DAP v2, ST-Link and J-Link adapters need no extra feature.
+    ///
     /// # Errors
     ///
     /// [`probe_rs::Error::ChipNotFound`] when probe-rs does not know the chip, and the

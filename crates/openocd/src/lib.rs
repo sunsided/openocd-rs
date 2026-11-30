@@ -18,6 +18,7 @@
 //! | `tokio` | The module `tcl::tokio`: TCP connections and timeouts for the tokio runtime. |
 //! | `process` | The module `process`: starts and stops OpenOCD. Enables `async-net`. |
 //! | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD. See its docs for chip names. |
+//! | `probe-rs-cmsisdap-v1` | `control::ProbeRsTarget` also finds CMSIS-DAP v1 (USB HID) adapters. Enables `probe-rs`. Compiles C code on macOS and Windows. |
 //!
 //! No feature is on by default. Without features, the crate opens no connections and
 //! needs no runtime: the caller supplies the stream.
