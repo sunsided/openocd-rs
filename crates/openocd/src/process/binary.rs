@@ -43,6 +43,22 @@ impl OpenOcd {
     pub const ENV: &'static str = "OPENOCD";
 
     /// Starts the description of a session. This is the same as [`Builder::new`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # futures_lite::future::block_on(async {
+    /// use openocd::process::OpenOcd;
+    ///
+    /// let session = OpenOcd::builder()
+    ///     .config("board/stm32f3discovery.cfg")
+    ///     .spawn()
+    ///     .await?;
+    ///
+    /// let status = session.shutdown().await?;
+    /// # Ok::<(), openocd::process::Error>(())
+    /// # });
+    /// ```
     pub fn builder() -> Builder {
         Builder::new()
     }

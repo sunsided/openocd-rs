@@ -51,6 +51,26 @@ where
     /// - [`Error::Protocol`] when OpenOCD refuses the subscription. The value is its reply.
     /// - [`Error::Io`], [`Error::Disconnected`] or [`Error::InvalidUtf8`] when the
     ///   connection fails.
+    /// - [`Error::FrameTooLarge`] when the reply is longer than [`DEFAULT_MAX_FRAME`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use futures_lite::io::{AsyncRead, AsyncWrite};
+    /// use openocd::tcl::{Notification, Notifications};
+    ///
+    /// # async fn example<S: AsyncRead + AsyncWrite + Unpin>(stream: S) -> Result<(), openocd::tcl::Error> {
+    /// // `stream` is a second connection to the Tcl port, not the command connection.
+    /// let mut notifications = Notifications::subscribe(stream).await?;
+    ///
+    /// while let Some(notification) = notifications.next().await? {
+    ///     if let Notification::TargetState(state) = notification {
+    ///         println!("target state: {state}");
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn subscribe(stream: S) -> Result<Self, Error> {
         Self::enable(stream, "tcl_notifications on").await
     }
