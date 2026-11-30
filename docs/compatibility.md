@@ -58,7 +58,7 @@ Espressif fork are fixtures in `crates/openocd/src/client/fixtures/master/` and
 | `ocd_find <file>` | path below the binary, `1 ` (code 1, no text) for a miss | same | same | No change. |
 | `info commands {rtt server start}` | `0 {rtt server start}` | `0 ` (empty) | `0 {rtt server start}` | **Fixed:** the probe uses `exists -command`, see below. |
 | `exists -command {<name>}` | `0 1` or `0 0` | same | same | The capability probe. |
-| capability probe, `testee` target | `0 1 1 1 1 0 1 0 0` | `0 1 1 1 1 0 1 0 1` | `0 1 1 1 1 0 1 0 1` | `Capabilities::services` is true on master and the fork. |
+| capability probe, `testee` target (the reply as `execute` returns it: return code `0`, then the 8 results) | `0 1 1 1 1 0 1 0 0` | `0 1 1 1 1 0 1 0 1` | `0 1 1 1 1 0 1 0 1` | `Capabilities::services` is true on master and the fork. The fixtures `*/probe.txt` hold the 8 results without the code. |
 | `services` | `1 invalid command name "services"` | list of dicts `{name tcl port 6666} ...` | same | **New:** `Client::services`, needs `Capabilities::services`. |
 | `tcl_notifications on`, `tcl_trace on` | `0 ` | `0 ` (deprecated, the log says to use `tcl notifications`) | `0 ` | No change. The old names still work. |
 | `tcl notifications on` | `1 invalid command name "tcl"` | `0 ` | `0 ` | Not used: 0.12.0 does not have it. |

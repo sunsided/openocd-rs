@@ -28,6 +28,12 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
   `OPENOCD_TCL_ADDR` equal. The live tests of `openocd::process` start their own OpenOCD,
   so the cargo command has `--all-features`. The command skips the tests whose names start
   with `hardware_`, because they need a board.
+- `hardware.yml` has no task and is not a required check. It runs on a self-hosted runner
+  with a board. Its only triggers are `workflow_dispatch` and `schedule`. Reject
+  `pull_request`, `pull_request_target` and each other trigger that runs code from a fork.
+  The schedule does nothing until the repository variable `HARDWARE_RUNNER_ENABLED` is
+  `true`. Keep the runner labels equal in the workflow, in `.github/actionlint.yaml` and in
+  `docs/hardware-runner.md`, which tells how to set up the runner.
 - `security.yml` has no task. It submits the dependency graph on pushes to `main`.
 - `release-plz.yml` and `publish-crates-io.yml` have no task (CONTRIBUTING.md, Releases).
   `release-plz.yml` uses the token of the release GitHub App, because PRs and tags that

@@ -336,6 +336,23 @@ mod tests {
         }
     }
 
+    /// The `services` reply of a real target is read: an Arduino Nano ESP32 (ESP32-S3)
+    /// through its built-in USB-JTAG, Espressif fork `v0.12.0-esp32-20260831`. Its `gdb`
+    /// entry has the extra key `target`.
+    #[test]
+    fn services_of_a_nano_esp32() {
+        let fixture = include_str!("fixtures/esp32/services_nano_esp32.txt");
+        let mut client = scripted(all(), &[&format!("0 {fixture}")]);
+
+        let services = block_on(client.services()).unwrap();
+
+        let found: Vec<_> = services
+            .iter()
+            .map(|service| (service.name.as_str(), service.tcp_port()))
+            .collect();
+        assert_eq!(found, [("tcl", Some(46920)), ("gdb", Some(3335))]);
+    }
+
     /// The observed `services` replies give each server with its port.
     #[test]
     fn services_of_newer_variants() {
