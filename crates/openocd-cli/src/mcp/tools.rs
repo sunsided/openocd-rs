@@ -158,13 +158,13 @@ pub async fn call(
 
 /// Returns the time limit of a call. `None` is no limit.
 ///
-/// As with the command line: a write to flash has a limit only when `--timeout` is
-/// given, and `halt` gets its wait time in addition.
+/// As with the command line: a write to flash and `rpc` have a limit only when
+/// `--timeout` is given, and `halt` gets its wait time in addition.
 fn time_limit(action: Action, arguments: Arguments<'_>, options: &Options) -> Option<Duration> {
     let limit = options.timeout.unwrap_or(DEFAULT_LIMIT);
 
     match action {
-        Action::Program => options.timeout,
+        Action::Program | Action::Rpc => options.timeout,
         Action::Halt => Some(limit.saturating_add(control::wait(arguments))),
         _ => Some(limit),
     }
@@ -297,8 +297,8 @@ mod tests {
         }
     }
 
-    /// The limit of the command line applies, `halt` adds its wait and `program` has a
-    /// limit only with `--timeout`.
+    /// The limit of the command line applies, `halt` adds its wait, and `program` and
+    /// `rpc` have a limit only with `--timeout`.
     #[test]
     fn time_limits_follow_the_command_line() {
         use clap::Parser;
@@ -314,6 +314,7 @@ mod tests {
             Some(DEFAULT_LIMIT)
         );
         assert_eq!(time_limit(Action::Program, none, &options), None);
+        assert_eq!(time_limit(Action::Rpc, none, &options), None);
         assert_eq!(
             time_limit(Action::Halt, halt, &options),
             Some(DEFAULT_LIMIT.saturating_add(Duration::from_secs(3)))

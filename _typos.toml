@@ -7,6 +7,8 @@ extend-exclude = [
   "**/proptest-regressions/**",
   "LICENSES/**",
   "LICENSE-*",
+  # A vendor SVD file: its text is not ours to change.
+  "crates/openocd/src/svd/fixtures/ATSAMD21G18A.svd",
 ]
 
 [default.extend-words]

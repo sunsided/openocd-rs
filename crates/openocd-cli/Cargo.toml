@@ -41,6 +41,10 @@ mcp = ["dep:async-channel", "dep:rmcp", "dep:tokio"]
 # `ocdctl dap`: a debug adapter (Debug Adapter Protocol) that drives GDB through GDB/MI.
 # The queue takes the DAP messages and the GDB output from their reader threads.
 dap = ["dep:async-channel"]
+# `ocdctl peripheral`: reads registers by their names in an SVD file. Not in the default build:
+# the SVD and XML parsers and `regex` add 14 crates and make the release binary about 2.9 MB
+# larger (2.6 MB to 5.5 MB on x86_64 Linux).
+svd = ["openocd/svd"]
 
 [lints]
 workspace = true

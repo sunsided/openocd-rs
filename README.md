@@ -114,7 +114,9 @@ them.
 | `openocd` | `async-net` | `tcl::async_net`: TCP connections and timeouts for each executor |
 | `openocd` | `tokio` | `tcl::tokio`: TCP connections and timeouts for the tokio runtime |
 | `openocd` | `process` | `process`: starts, supervises and stops OpenOCD; enables `async-net` |
+| `openocd` | `svd` | `svd`: reads SVD files, decodes peripheral registers and reads them through OpenOCD |
 | `openocd` | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD |
+| `openocd` | `probe-rs-cmsisdap-v1` | `control::ProbeRsTarget` also finds CMSIS-DAP v1 (USB HID) adapters; enables `probe-rs` |
 | `openocd-cli` | none | |
 
 No feature is on by default.
@@ -122,8 +124,13 @@ No feature is on by default.
 The feature `probe-rs` uses probe-rs 0.32 without its default features. probe-rs then knows
 only generic cores such as `Cortex-M4`. For the chip list (`STM32F303VCTx` and others), add
 your own dependency `probe-rs = { version = "0.32", features = ["builtin-targets"] }`. Cargo
-enables the feature for this crate too. The other probe-rs features, for example
-`cmsisdap_v1` (CMSIS-DAP v1 adapters), work the same way.
+enables the feature for this crate too.
+
+Without `probe-rs-cmsisdap-v1`, probe-rs does not find CMSIS-DAP v1 adapters, for example
+many DAPLink clones. The feature enables the probe-rs feature `cmsisdap_v1` and with it
+`hidapi`. On Linux, `hidapi` is pure Rust and needs no system library. On macOS and
+Windows, it compiles C code, thus the build needs a C compiler (Xcode command line tools,
+MSVC). A cross build from Linux to these targets needs a C cross compiler.
 
 ## Supported OpenOCD versions
 

@@ -56,6 +56,7 @@ start, its last log lines are always shown.
 | `rtt server start <PORT> [CHANNEL]`, `rtt server stop <PORT>` | Control the TCP server of OpenOCD for one RTT channel |
 | `rtt stream <PORT> [--channel <N>]` | Prints the data of one RTT channel until interrupted |
 | `rpc <TCL> [--raw]` | Runs one Tcl command and prints its reply |
+| `peripheral --svd <FILE> <PERIPH>[.<REG>] [--allow-side-effects]` | Reads registers by their names in an SVD file and decodes their fields. Needs the feature `svd` |
 | `completions <SHELL>` | Prints a completion script for bash, zsh, fish, PowerShell or elvish |
 | `mcp [--allow <SCOPE>]...` | Serves the tools to an AI agent on stdin and stdout. Needs the feature `mcp`, see [MCP server](#mcp-server) |
 | `dap [--gdb <PATH>]` | A debug adapter for an editor on stdin and stdout. Needs the feature `dap`, see [Debug adapter](#debug-adapter) |
@@ -69,8 +70,11 @@ OpenOCD reports no progress on the Tcl port. In a session, `ocdctl` shows the lo
 OpenOCD while the write is in progress.
 
 `--timeout <SECONDS>` sets the time limit for the start of OpenOCD, each connection and the
-command. The default is 10 seconds. `flash <IMAGE>` has a limit only when the option is
-given. `halt` gets the time of `--wait` in addition. `events` and `rtt stream` have no limit after the connection is open.
+command. The default is 10 seconds. `flash <IMAGE>` and `rpc` have a limit only when the
+option is given, because a write to flash or a command such as `dump_image` can take
+minutes. `halt` gets the time of `--wait` in addition. `events` and `rtt stream` have no
+limit after the connection is open. After a timeout, `ocdctl` stops to wait, but OpenOCD
+does not stop the command: it can continue to run it.
 
 ## Output
 
@@ -95,6 +99,7 @@ are stable. A later version can add fields.
 | `rtt channels` | `{"up": [{"name", "size", "flags"}], "down": [...]}` |
 | `rtt stream` | `{"data": "<hexadecimal text>"}` |
 | `rpc` | `{"reply": "<text>"}` |
+| `peripheral` | `{"registers": [{"path", "address", "size", "access", "value", "skipped", "fields": [{"name", "offset", "width", "value", "enum"}]}]}`. `value` is `null` and `skipped` has the reason for a register that was not read |
 
 Addresses and sizes are JSON numbers. Trace data and RTT data are hexadecimal text with two
 digits for each byte.
@@ -177,8 +182,10 @@ The arguments:
 The server checks each argument. A refused argument and a failed OpenOCD command are tool
 errors with the text of the error. In a session, a tool error also has the last 20 lines
 of the OpenOCD log. Memory and register values in the results are hexadecimal text. Each
-call has the time limit of `--timeout` (default 10 seconds). `program` has a limit only
-when `--timeout` is given.
+call has the time limit of `--timeout` (default 10 seconds). `program` and `rpc` have a
+limit only when `--timeout` is given, as on the command line. The server runs one call at
+a time, so a slow `rpc` call delays the calls after it. Give `--timeout` to the server to
+limit each call.
 
 ### Client configuration
 
