@@ -79,6 +79,20 @@ where
     /// Makes a client with the default reply limit [`DEFAULT_MAX_FRAME`].
     ///
     /// The stream must be connected to the Tcl port of OpenOCD.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use futures_lite::io::{AsyncRead, AsyncWrite};
+    /// use openocd::tcl::TclClient;
+    ///
+    /// # async fn example<S: AsyncRead + AsyncWrite + Unpin>(stream: S) -> Result<(), openocd::tcl::Error> {
+    /// // `stream` is a connection to the Tcl port of OpenOCD.
+    /// let mut client = TclClient::new(stream);
+    /// let version = client.execute("version").await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn new(stream: S) -> Self {
         Self::with_max_frame(stream, DEFAULT_MAX_FRAME)
@@ -118,6 +132,23 @@ where
     /// - [`Error::Io`], [`Error::Disconnected`] or [`Error::FrameTooLarge`] when the
     ///   connection fails. The client becomes poisoned.
     /// - [`Error::Poisoned`] when the client is poisoned.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use futures_lite::io::{AsyncRead, AsyncWrite};
+    /// use openocd::tcl::{Error, TclClient};
+    ///
+    /// # async fn example<S: AsyncRead + AsyncWrite + Unpin>(client: &mut TclClient<S>) -> Result<(), Error> {
+    /// match client.execute("halt; reg pc").await {
+    ///     Ok(pc) => println!("{pc}"),
+    ///     // The client stays usable after a command error.
+    ///     Err(Error::Command { message, .. }) => eprintln!("OpenOCD: {message}"),
+    ///     Err(other) => return Err(other),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn execute(&mut self, command: &str) -> Result<String, Error> {
         validate(command)?;
         let reply = self.execute_raw(&wrap(command)).await?;
