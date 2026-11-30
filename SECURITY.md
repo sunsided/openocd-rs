@@ -17,8 +17,6 @@ You get a first answer within 14 days.
 - Text from a caller that runs as a different Tcl command than the documented one, for
   example through the quoting of target names, register names or file paths in
   `openocd::client`.
-- A tool of the MCP server of `ocdctl` that is available although its scope is not
-  enabled.
 - An OpenOCD process that `openocd::process` starts and that stays alive after the
   session is dropped or shut down.
 - A crash or an unbounded allocation in a parser that reads data from OpenOCD.
