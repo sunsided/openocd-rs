@@ -30,6 +30,16 @@ use super::{Error, Notifications, TclClient};
 /// # Errors
 ///
 /// [`Error::Io`] when the connection fails.
+///
+/// # Examples
+///
+/// ```no_run
+/// # futures_lite::future::block_on(async {
+/// let mut client = openocd::tcl::async_net::connect("127.0.0.1:6666").await?;
+/// let version = client.execute("version").await?;
+/// # Ok::<(), openocd::tcl::Error>(())
+/// # });
+/// ```
 pub async fn connect(address: impl AsyncToSocketAddrs) -> Result<TclClient<TcpStream>, Error> {
     Ok(TclClient::new(open(address).await?))
 }

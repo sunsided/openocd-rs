@@ -118,6 +118,21 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     /// Makes a typed client for a command connection. Sends nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use futures_lite::io::{AsyncRead, AsyncWrite};
+    /// use openocd::client::Client;
+    /// use openocd::tcl::TclClient;
+    ///
+    /// # async fn example<S: AsyncRead + AsyncWrite + Unpin>(stream: S) -> Result<(), openocd::client::Error> {
+    /// // `stream` is a connection to the Tcl port of OpenOCD.
+    /// let mut client = Client::new(TclClient::new(stream));
+    /// let names = client.target_names().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn new(tcl: TclClient<S>) -> Self {
         Self {

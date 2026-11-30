@@ -3,11 +3,41 @@
 //! This crate talks to a separate OpenOCD process. It contains no SWD, JTAG or flash
 //! algorithm code.
 //!
+//! - [`tcl`]: client for the Tcl-RPC interface of OpenOCD.
 //! - [`client`]: typed commands on top of the Tcl-RPC client.
 //! - [`control`]: target control for hardware tests, with OpenOCD as one backend.
 //! - [`config`]: catalogue of the config scripts that OpenOCD can find.
-//! - [`tcl`]: client for the Tcl-RPC interface of OpenOCD.
 //! - `process` (feature `process`): start, supervision and stop of an OpenOCD process.
+//!
+//! # Features
+//!
+//! | Feature | Effect |
+//! |---|---|
+//! | `async-net` | The module `tcl::async_net`: TCP connections and timeouts for each executor. |
+//! | `tokio` | The module `tcl::tokio`: TCP connections and timeouts for the tokio runtime. |
+//! | `process` | The module `process`: starts and stops OpenOCD. Enables `async-net`. |
+//!
+//! No feature is on by default. Without features, the crate opens no connections and
+//! needs no runtime: the caller supplies the stream.
+//!
+//! # Connections
+//!
+//! Each Tcl-RPC connection is one of two kinds. A command connection
+//! ([`tcl::TclClient`], [`client::Client`]) carries requests and replies. A notification
+//! connection ([`tcl::Notifications`]) carries notifications from OpenOCD. Use a separate
+//! connection for each kind. The module docs of [`tcl`] give the details:
+//!
+//! - [two connections](tcl#two-connections);
+//! - [dropped requests, orphan replies and poisoning](tcl#dropped-requests-and-poisoning);
+//! - [the request limit and the frame limit](tcl#limits);
+//! - [timeouts](tcl#connections-and-timeouts).
+//!
+//! # Security
+//!
+//! Tcl-RPC has no authentication and no encryption. Each program that can connect to the
+//! Tcl port controls the OpenOCD instance and, through it, the target: it can halt the
+//! target, write memory and erase the flash. OpenOCD 0.12.0 listens on `127.0.0.1` only, unless a config script or the command
+//! `bindto` changes the address. Do not make the Tcl port reachable from other computers.
 
 #![forbid(unsafe_code)]
 
