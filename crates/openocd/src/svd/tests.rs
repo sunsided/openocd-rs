@@ -246,6 +246,36 @@ fn element_budget() {
     assert!(matches!(error, Error::TooManyElements { .. }), "{error}");
 }
 
+/// Many fields that each derive a large set of values give an error before the copies.
+#[test]
+fn enum_copy_budget() {
+    let values = (0..4000)
+        .map(|value| {
+            format!(
+                "<enumeratedValue><name>V{value}</name><value>{value}</value></enumeratedValue>"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let first = format!(
+        "<field><name>F0</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth>\
+         <enumeratedValues><name>E</name>{values}</enumeratedValues></field>"
+    );
+    let others = (1..4000)
+        .map(|index| {
+            format!(
+                "<field><name>F{index}</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth>\
+                 <enumeratedValues derivedFrom=\"F0.E\"></enumeratedValues></field>"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let register = reg("R", 0, &format!("<fields>{first}{others}</fields>"));
+    let error = Device::parse(&file(&peripheral("P", &register))).unwrap_err();
+
+    assert!(matches!(error, Error::TooManyElements { .. }), "{error}");
+}
+
 /// An array address that does not fit in 64 bits gives an error, not a panic.
 #[test]
 fn address_overflow() {

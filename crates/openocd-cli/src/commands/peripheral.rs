@@ -183,15 +183,16 @@ fn select<'a>(device: &'a Device, path: &str) -> Result<Vec<&'a Register>, Failu
         })
 }
 
-/// Makes the failure for a register that the read policy refuses.
+/// Makes the failure for a register that cannot be read alone.
+///
+/// Only a refusal of the read policy gets the hint for `--allow-side-effects`.
 fn refused(register: &Register, error: &ReadError) -> Failure {
-    Failure::new(
-        Kind::Usage,
-        format!(
-            "{}: {error}. Use --allow-side-effects to read it",
-            register.path()
-        ),
-    )
+    let hint = match error {
+        ReadError::SideEffects | ReadError::WriteOnly => ". Use --allow-side-effects to read it",
+        _ => "",
+    };
+
+    Failure::new(Kind::Usage, format!("{}: {error}{hint}", register.path()))
 }
 
 /// Makes the result entry for `register` and its value, or the reason for a skip.

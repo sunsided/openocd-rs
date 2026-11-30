@@ -272,6 +272,7 @@ impl<'a> Expander<'a> {
             let values = self.enumerated_values(&merged, &enum_block)?;
 
             for (name, offset) in self.instances(&merged, u64::from(merged.bit_range.offset))? {
+                self.budget.take(values.len())?;
                 out.push(Field {
                     bit_offset: u32::try_from(offset)
                         .map_err(|_| Error::Address(format!("bit offset of {name}")))?,
@@ -291,7 +292,7 @@ impl<'a> Expander<'a> {
     /// Returns the enumerated values for reads of a field. `block` is the field path for
     /// `derivedFrom`.
     fn enumerated_values(
-        &self,
+        &mut self,
         field: &svd::FieldInfo,
         block: &str,
     ) -> Result<Vec<EnumeratedValue>, Error> {
@@ -308,6 +309,7 @@ impl<'a> Expander<'a> {
                 continue;
             }
 
+            self.budget.take(merged.values.len())?;
             out.extend(merged.values.iter().map(|value| EnumeratedValue {
                 name: value.name.clone(),
                 description: value.description.clone(),

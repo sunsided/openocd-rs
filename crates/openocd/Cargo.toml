@@ -10,6 +10,8 @@ license.workspace = true
 repository.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+# The vendor SVD file is for the unit tests only, and its licence is Apache-2.0 alone.
+exclude = ["src/svd/fixtures/ATSAMD21G18A.svd"]
 
 [package.metadata.docs.rs]
 all-features = true

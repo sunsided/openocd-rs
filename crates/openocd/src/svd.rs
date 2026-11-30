@@ -139,6 +139,14 @@ impl Device {
         file.take(MAX_FILE_SIZE.saturating_add(1))
             .read_to_end(&mut bytes)
             .map_err(Error::Io)?;
+        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if size > MAX_FILE_SIZE {
+            return Err(Error::TooLarge {
+                size,
+                limit: MAX_FILE_SIZE,
+            });
+        }
+
         let text = String::from_utf8(bytes)
             .map_err(|error| Error::Xml(format!("the file is not UTF-8: {error}")))?;
 

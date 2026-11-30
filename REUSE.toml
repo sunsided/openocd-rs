@@ -9,7 +9,8 @@ SPDX-License-Identifier = "EUPL-1.2 OR MIT OR Apache-2.0"
 
 # The SVD file of the SAMD21G18A, from the Microchip pack Atmel.SAMD21_DFP 1.3.331 through
 # https://github.com/cmsis-svd/cmsis-svd-data at c65f8551e57c770344d229dcaa0bf838fa29aff4
-# (data/Atmel). The file has the licence text in its <licenseText> element.
+# (data/Atmel), line endings normalised to LF. The file has the licence text in its
+# <licenseText> element.
 [[annotations]]
 path = "crates/openocd/src/svd/fixtures/ATSAMD21G18A.svd"
 precedence = "override"
