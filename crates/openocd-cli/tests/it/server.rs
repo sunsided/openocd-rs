@@ -13,7 +13,7 @@ use std::time::Duration;
 const TERMINATOR: u8 = 0x1a;
 
 /// The start of a request that the library wrapped to get the return code.
-const WRAP_START: &str = "set ::openocd_rs_rc [catch \"";
+const WRAP_START: &str = "set ::errorCode NONE; set ::openocd_rs_rc [catch \"";
 
 /// The text that follows the command in a wrapped request.
 const WRAP_END: &str = "\" ::openocd_rs_out]; ";
@@ -32,8 +32,8 @@ pub const NO_CAPABILITIES: &str = "0 0 0 0 0 0 0 0";
 enum Reply {
     /// The command is successful and has this result text.
     Text(String),
-    /// The command fails with this return code and this text.
-    Failure(i32, String),
+    /// The command fails with this return code, this `errorCode` word and this text.
+    Failure(i32, String, String),
     /// The server never replies.
     Silence,
     /// The command is successful and has this result text, but the reply comes only
@@ -74,9 +74,21 @@ impl Script {
     }
 
     /// Adds a command that fails with the return code `code` and the text `text`.
+    ///
+    /// The reply has the form of OpenOCD 0.12.0: `errorCode` is `NONE`.
     pub fn failure(mut self, command: &str, code: i32, text: &str) -> Self {
-        self.replies
-            .push((command.to_owned(), Reply::Failure(code, text.to_owned())));
+        let reply = Reply::Failure(code, "NONE".to_owned(), text.to_owned());
+        self.replies.push((command.to_owned(), reply));
+        self
+    }
+
+    /// Adds a command that fails with the OpenOCD error code `code` and the text `text`.
+    ///
+    /// The reply has the form of upstream master: the return code `1` and `errorCode`
+    /// `OpenOCD <code>`.
+    pub fn failure_in_error_code(mut self, command: &str, code: i32, text: &str) -> Self {
+        let reply = Reply::Failure(1, format!("{{OpenOCD {code}}}"), text.to_owned());
+        self.replies.push((command.to_owned(), reply));
         self
     }
 
@@ -121,7 +133,13 @@ impl Script {
             .iter()
             .find(|(known, _)| known == command)
             .map_or_else(
-                || Reply::Failure(1, format!("invalid command name \"{command}\"")),
+                || {
+                    Reply::Failure(
+                        1,
+                        "NONE".to_owned(),
+                        format!("invalid command name \"{command}\""),
+                    )
+                },
                 |(_, reply)| reply.clone(),
             )
     }
@@ -216,8 +234,8 @@ fn serve(
             if wrapped { format!("0 {text}") } else { text }
         }
         (Reply::Text(text), true) => format!("0 {text}"),
-        (Reply::Failure(code, text), true) => format!("{code} {text}"),
-        (Reply::Text(text) | Reply::Failure(_, text), false) => text,
+        (Reply::Failure(code, error_code, text), true) => format!("{code} {error_code} {text}"),
+        (Reply::Text(text) | Reply::Failure(_, _, text), false) => text,
     };
 
     send(stream, &text)

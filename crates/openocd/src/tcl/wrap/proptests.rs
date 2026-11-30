@@ -5,11 +5,14 @@ use proptest::prelude::*;
 use super::*;
 
 /// The text of a request before the command.
-const PREFIX: &str = "set ::openocd_rs_rc [catch \"";
+const PREFIX: &str = "set ::errorCode NONE; set ::openocd_rs_rc [catch \"";
 
 /// The text of a request after the close quote of the command.
-const SUFFIX: &str =
-    " ::openocd_rs_out]; set ::openocd_rs_out \"$::openocd_rs_rc $::openocd_rs_out\"";
+const SUFFIX: &str = " ::openocd_rs_out]; \
+                      if {$::openocd_rs_rc == 0 || $::openocd_rs_rc == 2} \
+                      {set ::openocd_rs_out \"$::openocd_rs_rc $::openocd_rs_out\"} \
+                      else {set ::openocd_rs_out \
+                      \"$::openocd_rs_rc [list $::errorCode] $::openocd_rs_out\"}";
 
 /// The reason why a double-quoted word does not stand for plain text.
 #[derive(Debug, PartialEq, Eq)]
@@ -67,6 +70,18 @@ fn return_code() -> impl Strategy<Value = i32> {
     prop_oneof![any::<i32>(), -1..=5]
 }
 
+/// Makes an `errorCode` word as Jim Tcl `list` writes it, and its value.
+///
+/// The forms are a bare word, `OpenOCD <code>` in braces, and braced text without braces
+/// and backslashes.
+fn error_code() -> impl Strategy<Value = (String, String)> {
+    prop_oneof![
+        "[A-Za-z0-9_:-]{1,12}".prop_map(|word| (word.clone(), word)),
+        any::<i32>().prop_map(|code| (format!("{{OpenOCD {code}}}"), format!("OpenOCD {code}"))),
+        r"[^{}\\]{0,20}".prop_map(|value| (format!("{{{value}}}"), value)),
+    ]
+}
+
 proptest! {
     /// A request for a command without the bytes `0x1a` and `0x00` has none of them.
     #[test]
@@ -101,20 +116,25 @@ proptest! {
         }
     }
 
-    /// The codes 0 and 2 give the text. Each other code gives a command error.
+    /// The codes 0 and 2 give the text. Each other code gives a command error with the
+    /// value of `errorCode` and the text.
     #[test]
-    fn unwrap_reply_splits_code_and_text(code in return_code(), text in any::<String>()) {
-        let result = unwrap_reply(format!("{code} {text}"));
-
+    fn unwrap_reply_splits_code_and_text(
+        code in return_code(),
+        (word, error_code) in error_code(),
+        text in any::<String>(),
+    ) {
         if code == TCL_OK || code == TCL_RETURN {
-            prop_assert_eq!(result.unwrap(), text);
+            prop_assert_eq!(unwrap_reply(format!("{code} {text}")).unwrap(), text);
         } else {
-            let failure = match result {
-                Err(Error::Command { code, message }) => Some((code, message)),
+            let failure = match unwrap_reply(format!("{code} {word} {text}")) {
+                Err(Error::Command { code, error_code, message }) => {
+                    Some((code, error_code, message))
+                }
                 _ => None,
             };
 
-            prop_assert_eq!(failure, Some((code, text)));
+            prop_assert_eq!(failure, Some((code, error_code, text)));
         }
     }
 }

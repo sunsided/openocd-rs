@@ -167,7 +167,8 @@ where
     ///
     /// # Errors
     ///
-    /// - [`Error::NoDetail`] with the code `1` when OpenOCD does not find the script.
+    /// - [`Error::NoDetail`] with the code `1` (OpenOCD 0.12.0) or `-603` (upstream master,
+    ///   the Espressif fork) when OpenOCD does not find the script.
     ///   Observed.
     /// - [`Error::InvalidArgument`] when the name contains the byte `0x00` or `0x1a`.
     /// - See [`Error`] for the other errors.
@@ -491,7 +492,7 @@ mod tests {
             None,
             &[
                 "0 /usr/bin/../share/openocd/scripts/target/stm32f1x.cfg",
-                "1 ",
+                "1 NONE ",
             ],
         );
 

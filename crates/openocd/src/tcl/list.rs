@@ -231,6 +231,31 @@ pub fn parse_dict(text: &str) -> Result<Vec<(String, String)>, ListError> {
     Ok(pairs)
 }
 
+/// Reads the first element of `text` and returns it with the text after it.
+///
+/// The element must start at the first byte. The rest starts with the whitespace after
+/// the element, or is empty. This reads one Tcl word at the start of a text whose rest is
+/// not a list.
+///
+/// Returns `None` when `text` is empty, starts with whitespace, or has an element that
+/// [`parse_list`] refuses.
+pub(crate) fn split_first(text: &str) -> Option<(String, &str)> {
+    let mut cursor = Cursor::new(text.as_bytes());
+
+    let content = match cursor.peek()? {
+        byte if is_space(byte) => return None,
+        b'{' => braced(&mut cursor).ok()?,
+        b'"' => quoted(&mut cursor).ok()?,
+        _ => bare(&mut cursor),
+    };
+    let element = String::from_utf8(content).ok()?;
+
+    // The element ends at whitespace, which is ASCII, or at the end. Both are a char boundary.
+    let rest = text.get(cursor.offset..)?;
+
+    Some((element, rest))
+}
+
 /// One element of a list, with its position in the source text.
 #[derive(Debug)]
 struct Element {
@@ -867,6 +892,44 @@ mod tests {
     #[test]
     fn agrees_with_jim_on_lists_that_jim_writes() {
         assert_lists(JIM_LISTS);
+    }
+
+    /// `split_first` reads the first element of a list that Jim Tcl made, and the rest is
+    /// the list of the other elements.
+    #[test]
+    fn split_first_reads_one_element() {
+        for (text, expected) in JIM_LISTS {
+            // `split_first` refuses leading whitespace, which some command output has.
+            if text.starts_with(|character: char| character.is_ascii_whitespace()) {
+                continue;
+            }
+
+            let Some((first, others)) = expected.split_first() else {
+                continue;
+            };
+
+            let (element, rest) = split_first(text).unwrap_or_else(|| panic!("{text:?}"));
+
+            assert_eq!(&element, first, "{text:?}");
+            assert!(
+                rest.is_empty()
+                    || rest.starts_with(|character: char| character.is_ascii_whitespace()),
+                "{text:?}"
+            );
+            assert_eq!(parse_list(rest).unwrap(), *others, "{text:?}");
+        }
+    }
+
+    /// `split_first` refuses an empty text, leading whitespace and a broken element.
+    #[test]
+    fn split_first_refuses_bad_starts() {
+        for text in ["", " a", "\ta", "{a b", "{a}b c", "\"a\"b c", "\"a"] {
+            assert_eq!(split_first(text), None, "{text:?}");
+        }
+
+        assert_eq!(split_first("{a b}  c"), Some(("a b".to_owned(), "  c")));
+        assert_eq!(split_first("a\\ b c"), Some(("a b".to_owned(), " c")));
+        assert_eq!(split_first("{}"), Some((String::new(), "")));
     }
 
     /// The parser gives the same elements as Jim Tcl for separators, braces, quotes and

@@ -116,7 +116,8 @@ where
     /// The result text is then the result of the last command, and the first failure
     /// stops the script.
     /// The command leaves the global variables `::openocd_rs_rc` and `::openocd_rs_out`
-    /// in the interpreter.
+    /// in the interpreter, and sets `::errorCode` to `NONE` before it runs. See the
+    /// [wire format](super#wire-format-of-execute).
     ///
     /// The command `shutdown` stops OpenOCD, but reports the return code `-600`. Thus this
     /// method returns [`Error::Command`] for it. Use [`TclClient::execute_raw`] to shut
@@ -289,11 +290,11 @@ mod tests {
     /// A wrapped command returns the text on success and an error on failure.
     #[test]
     fn execute_reports_command_errors() {
-        let mut client = client_with(&[b"1 boom\x1a", b"0 fine\x1a"]);
+        let mut client = client_with(&[b"1 NONE boom\x1a", b"0 fine\x1a"]);
 
         assert!(matches!(
             block_on(client.execute("error boom")),
-            Err(Error::Command { code: 1, message }) if message == "boom"
+            Err(Error::Command { code: 1, error_code, message }) if error_code == "NONE" && message == "boom"
         ));
         assert_eq!(block_on(client.execute("version")).unwrap(), "fine");
     }

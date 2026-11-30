@@ -39,6 +39,37 @@
 //!     O -- "notification + 0x1a" --> N[Notifications]
 //! ```
 //!
+//! # Wire format of `execute`
+//!
+//! [`TclClient::execute`] does not send the command as it is. It escapes the characters
+//! `\ " $ [ ] { }` in the command with a backslash and sends this script:
+//!
+//! ```tcl
+//! set ::errorCode NONE; set ::openocd_rs_rc [catch "<command>" ::openocd_rs_out]; if {$::openocd_rs_rc == 0 || $::openocd_rs_rc == 2} {set ::openocd_rs_out "$::openocd_rs_rc $::openocd_rs_out"} else {set ::openocd_rs_out "$::openocd_rs_rc [list $::errorCode] $::openocd_rs_out"}
+//! ```
+//!
+//! The reply is `<code> <text>` when the Tcl return code is `0` (ok) or `2` (`return`).
+//! For each other code it is `<code> <errorCode> <text>`. `<errorCode>` is the value of
+//! the Tcl variable `errorCode` as one list element, thus a value with a space is in
+//! braces. The text is the rest of the reply after one space, as it is. The script sets
+//! `errorCode` to `NONE` first, because the Espressif fork does not have the variable
+//! before its first failure, and because a value of an earlier request must not show.
+//!
+//! Observed replies (dummy adapter, `testee` target):
+//!
+//! | Command | OpenOCD 0.12.0 | Upstream master and the Espressif fork |
+//! |---|---|---|
+//! | `version` | `0 Open On-Chip Debugger 0.12.0` | `0 Open On-Chip Debugger …` |
+//! | `mdw 0` | `-4 NONE ` | `1 {OpenOCD -4} ` |
+//! | `read_memory 0 32 1` | `1 NONE read_memory: failed to read memory` | `1 {OpenOCD -4} failed to read memory` |
+//! | `get_reg {pc}` | `1 NONE unknown register 'pc'` | `1 {OpenOCD -304} Error: [t.cpu] not halted` |
+//! | `nosuch` | `1 NONE invalid command name "nosuch"` | the same |
+//!
+//! [`Error::Command`] holds the return code, the value of `errorCode` and the text. The
+//! request leaves the global variables `::openocd_rs_rc` and `::openocd_rs_out` in the
+//! interpreter. The wrapper adds 267 bytes and one byte for each escape to the command.
+//! [`MAX_REQUEST`] applies to the wrapped request.
+//!
 //! # Dropped requests and poisoning
 //!
 //! The protocol has no request identifiers, but OpenOCD replies in request order. The
