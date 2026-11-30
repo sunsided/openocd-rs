@@ -9,6 +9,7 @@
 //! - [`OpenOcdTarget`] sends the commands of the typed [`Client`](crate::client::Client).
 //! - `ProbeRsTarget` (feature `probe-rs`) controls one core through a
 //!   [probe-rs](https://probe.rs) session, without OpenOCD. Its calls block the thread.
+//!   CMSIS-DAP v1 (USB HID) adapters need the feature `probe-rs-cmsisdap-v1`.
 //! - [`MockTarget`] is a target in memory. Use it to test a harness without hardware.
 //!
 //! With the feature `process`, the module `harness` adds helpers for tests that start

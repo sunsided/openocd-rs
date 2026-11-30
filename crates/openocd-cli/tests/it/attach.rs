@@ -1,6 +1,6 @@
 //! Attach mode: the tool talks to the scripted server. Also the command `rpc`.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::server::{Script, Server};
 use super::tool::{PATIENCE, command, finish, ocdctl};
@@ -90,6 +90,61 @@ fn timeout_has_code_5() {
 
     assert_eq!(run.code, 5, "{}", run.stderr);
     assert_eq!(run.error()["kind"], "timeout");
+}
+
+/// The delay of the slow reply. It is longer than the default time limit of 10 s.
+const SLOW: Duration = Duration::from_secs(11);
+
+/// Returns a server on which `dump_image` replies only after [`SLOW`].
+fn slow_server() -> Server {
+    Server::start(Script::new().late_reply("dump_image", SLOW, "dumped"))
+}
+
+/// Without `--timeout`, `rpc` waits for a reply that comes after the default limit.
+#[test]
+fn rpc_slow_reply_has_no_default_limit() {
+    let server = slow_server();
+
+    let run = ocdctl(&["--attach", &server.address(), "rpc", "dump_image"]);
+
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(run.stdout, "dumped\n");
+}
+
+/// With `--timeout`, a slow `rpc` ends with the exit code 5. The text tells that OpenOCD
+/// can continue to run the command.
+#[test]
+fn rpc_slow_reply_times_out_with_a_limit() {
+    let server = slow_server();
+    let address = server.address();
+    let arguments = [
+        "--attach",
+        &address,
+        "--timeout",
+        "0.3",
+        "rpc",
+        "dump_image",
+    ];
+
+    let text = ocdctl(&arguments);
+    let json = ocdctl(&[&arguments[..], &["--json"]].concat());
+
+    assert_eq!(text.code, 5, "{}", text.stderr);
+    assert_eq!(
+        text.stderr.lines().next(),
+        Some("error: the command did not complete in 300ms; OpenOCD can continue to run it"),
+        "{}",
+        text.stderr
+    );
+    assert_eq!(json.code, 5, "{}", json.stderr);
+    assert_eq!(json.error()["kind"], "timeout");
+    assert!(
+        json.error()["message"]
+            .as_str()
+            .is_some_and(|message| message.ends_with("OpenOCD can continue to run it")),
+        "{}",
+        json.stderr
+    );
 }
 
 /// Without `--attach`, the address comes from the environment variable.

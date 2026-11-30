@@ -29,6 +29,9 @@ process = [
 ]
 # `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD.
 probe-rs = ["dep:probe-rs"]
+# CMSIS-DAP v1 (USB HID) adapters for `control::ProbeRsTarget`. hidapi compiles C code on
+# macOS and Windows. On Linux it is pure Rust and needs no system library.
+probe-rs-cmsisdap-v1 = ["probe-rs", "probe-rs/cmsisdap_v1"]
 # `tcl::tokio`: connections and timeouts for the tokio runtime.
 tokio = ["dep:tokio", "dep:tokio-util"]
 
