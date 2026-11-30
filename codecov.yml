@@ -15,3 +15,5 @@ comment:
 ignore:
   - "**/benches/**"
   - "**/examples/**"
+  # The stand-in for OpenOCD is a test helper. A killed process writes no coverage data.
+  - "crates/fake-openocd/**"

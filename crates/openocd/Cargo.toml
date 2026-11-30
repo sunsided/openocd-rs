@@ -1,6 +1,6 @@
 [package]
 name = "openocd"
-description = "Control plane for OpenOCD: runtime-agnostic Tcl-RPC client"
+description = "Control plane for OpenOCD: runtime-agnostic Tcl-RPC client and process lifecycle"
 keywords = ["openocd", "embedded", "debug", "tcl", "rpc"]
 categories = ["development-tools::debugging", "embedded", "asynchronous"]
 readme = "../../README.md"
@@ -19,15 +19,33 @@ rustdoc-args = ["--html-in-header", "docs/mermaid.html"]
 [features]
 # `tcl::async_net`: connections and timeouts that work with each executor.
 async-net = ["dep:async-io", "dep:async-net"]
+# `process`: starts an OpenOCD process, waits until it is ready and stops it.
+process = [
+  "async-net",
+  "dep:async-channel",
+  "dep:async-process",
+  "dep:rustix",
+  "dep:win32job",
+]
 # `tcl::tokio`: connections and timeouts for the tokio runtime.
 tokio = ["dep:tokio", "dep:tokio-util"]
 
 [dependencies]
+async-channel = { workspace = true, optional = true }
 async-io = { workspace = true, optional = true }
 async-net = { workspace = true, optional = true }
+async-process = { workspace = true, optional = true }
 futures-lite.workspace = true
 tokio = { workspace = true, optional = true, features = ["net", "time"] }
 tokio-util = { workspace = true, optional = true, features = ["compat"] }
+
+# Signals to the process group of a session.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, optional = true, features = ["process"] }
+
+# The Job Object of a session.
+[target.'cfg(windows)'.dependencies]
+win32job = { workspace = true, optional = true }
 
 [dev-dependencies]
 async-net.workspace = true
