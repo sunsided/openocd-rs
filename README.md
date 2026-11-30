@@ -42,4 +42,17 @@ Set `OPENOCD_TCL_ADDR` to use an address other than `127.0.0.1:6666`.
 
 ## Licence
 
-`EUPL-1.2 OR MIT OR Apache-2.0`
+Licensed under one of these licences, at your option:
+
+- European Union Public Licence 1.2 ([LICENSE-EUPL-1.2](https://github.com/sunsided/openocd-rs/blob/main/LICENSE-EUPL-1.2))
+- MIT licence ([LICENSE-MIT](https://github.com/sunsided/openocd-rs/blob/main/LICENSE-MIT))
+- Apache License 2.0 ([LICENSE-Apache-2.0](https://github.com/sunsided/openocd-rs/blob/main/LICENSE-Apache-2.0))
+
+The SPDX expression is `EUPL-1.2 OR MIT OR Apache-2.0`. The repository follows the
+[REUSE](https://reuse.software) specification. `REUSE.toml` gives the copyright and the
+licence of each file.
+
+## Contribution
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
+in this work by you shall be licensed as above, without any additional terms or conditions.
