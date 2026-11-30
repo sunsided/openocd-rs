@@ -154,18 +154,18 @@ fn parse(text: &str) -> Notification {
 fn decode_hex(hex: &str) -> Option<Vec<u8>> {
     let digits: Vec<u32> = hex.chars().map(|c| c.to_digit(16)).collect::<Option<_>>()?;
 
-    if digits.len() % 2 != 0 {
+    let (pairs, rest) = digits.as_chunks::<2>();
+
+    if !rest.is_empty() {
         return None;
     }
 
-    digits
-        .chunks_exact(2)
-        .map(|pair| match pair {
-            [high, low] => high
-                .checked_mul(16)
+    pairs
+        .iter()
+        .map(|[high, low]| {
+            high.checked_mul(16)
                 .and_then(|value| value.checked_add(*low))
-                .and_then(|value| u8::try_from(value).ok()),
-            _ => None,
+                .and_then(|value| u8::try_from(value).ok())
         })
         .collect()
 }

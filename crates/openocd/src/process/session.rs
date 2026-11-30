@@ -365,10 +365,10 @@ fn command(builder: &Builder, binary: &Path) -> Result<Command, Error> {
 /// time limit is over.
 async fn probe(address: SocketAddr) {
     loop {
-        if let Ok(mut client) = async_net::connect(address).await {
-            if client.execute_raw("").await.is_ok() {
-                return;
-            }
+        if let Ok(mut client) = async_net::connect(address).await
+            && client.execute_raw("").await.is_ok()
+        {
+            return;
         }
 
         Timer::after(PROBE_PAUSE).await;
