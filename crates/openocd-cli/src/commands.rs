@@ -46,10 +46,14 @@ pub async fn run(command: &Online, instance: &Instance, output: &Output) -> Resu
 /// time limit of the instance.
 #[must_use]
 pub fn time_limit(command: &Online, options: &Options) -> Option<Duration> {
+    let limit = options.timeout.unwrap_or(DEFAULT_LIMIT);
+
     match command {
         Online::Flash(arguments) if arguments.writes() => options.timeout,
         Online::Events(_) | Online::Rtt(rtt::RttCommand::Stream(_)) => None,
-        _ => Some(options.timeout.unwrap_or(DEFAULT_LIMIT)),
+        // The wait for the halt is extra time, so that `--wait` alone is sufficient.
+        Online::Halt(arguments) => Some(limit.saturating_add(arguments.wait)),
+        _ => Some(limit),
     }
 }
 
@@ -59,4 +63,41 @@ pub fn time_limit(command: &Online, options: &Options) -> Option<Duration> {
 #[must_use]
 pub const fn shows_log(command: &Online) -> bool {
     matches!(command, Online::Flash(arguments) if arguments.writes())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+    use crate::cli::{Cli, Command};
+
+    /// Returns the time limit for a command line.
+    fn limit_of(arguments: &[&str]) -> Option<Duration> {
+        let cli = Cli::parse_from([&["ocdctl"], arguments].concat());
+        let Command::Online(command) = &cli.command else {
+            panic!("{arguments:?} is not a command for an instance");
+        };
+
+        time_limit(command, &cli.options)
+    }
+
+    /// Each command has the limit that its work needs.
+    #[test]
+    fn limits_follow_the_command() {
+        let seconds = Duration::from_secs;
+
+        assert_eq!(limit_of(&["status"]), Some(DEFAULT_LIMIT));
+        assert_eq!(limit_of(&["--timeout", "3", "status"]), Some(seconds(3)));
+        assert_eq!(limit_of(&["halt", "--wait", "60"]), Some(seconds(70)));
+        assert_eq!(limit_of(&["flash", "fw.elf"]), None);
+        assert_eq!(
+            limit_of(&["flash", "fw.elf", "--timeout", "90"]),
+            Some(seconds(90))
+        );
+        assert_eq!(limit_of(&["flash", "banks"]), Some(DEFAULT_LIMIT));
+        assert_eq!(limit_of(&["events"]), None);
+        assert_eq!(limit_of(&["rtt", "stream", "9090"]), None);
+        assert_eq!(limit_of(&["rtt", "channels"]), Some(DEFAULT_LIMIT));
+    }
 }

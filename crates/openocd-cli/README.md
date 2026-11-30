@@ -68,7 +68,7 @@ OpenOCD while the write is in progress.
 
 `--timeout <SECONDS>` sets the time limit for the start of OpenOCD, each connection and the
 command. The default is 10 seconds. `flash <IMAGE>` has a limit only when the option is
-given. `events` and `rtt stream` have no limit after the connection is open.
+given. `halt` gets the time of `--wait` in addition. `events` and `rtt stream` have no limit after the connection is open.
 
 ## Output
 

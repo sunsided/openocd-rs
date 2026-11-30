@@ -278,3 +278,49 @@ fn rtt_stream_stops_the_server_after_an_error() {
     assert_eq!(run.code, 3, "{}", run.stderr);
     assert_eq!(server.requests().last().unwrap(), &stop);
 }
+
+/// Ctrl-C ends `rtt stream` with the exit code 130, and the server of OpenOCD is stopped.
+#[cfg(unix)]
+#[test]
+fn interrupt_stops_the_rtt_server() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+
+    use super::tool::command;
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let (release, hold) = mpsc::channel::<()>();
+
+    // The data connection stays open until the test ends.
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.write_all(b"ready\n").unwrap();
+        // The receive ends with an error when the test drops its end.
+        hold.recv().unwrap_err();
+    });
+
+    let start = format!("rtt server start {port} 0");
+    let stop = format!("rtt server stop {port}");
+    let server = Server::start(Script::new().reply(&start, "").reply(&stop, ""));
+    let mut child = command()
+        .args(["--attach", &server.address(), "rtt", "stream", &port])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+
+    assert_ne!(lines.read_line(&mut line).unwrap(), 0, "no data");
+
+    let kill = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(kill.success(), "kill failed");
+
+    assert_eq!(child.wait().unwrap().code(), Some(130));
+    assert_eq!(server.requests().last().unwrap(), &stop);
+    drop(release);
+}
