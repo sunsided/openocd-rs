@@ -149,7 +149,11 @@ fn too_many_hardware_breakpoints() {
     dap.event("stopped");
     dap.success(
         "setFunctionBreakpoints",
-        &json!({ "breakpoints": [{ "name": "dup" }, { "name": "dup" }, { "name": "main" }] }),
+        &json!({ "breakpoints": [{ "name": "dup" }, { "name": "dup" }] }),
+    );
+    dap.success(
+        "setInstructionBreakpoints",
+        &json!({ "breakpoints": [{ "instructionReference": "0x08000104" }] }),
     );
 
     dap.success("continue", &json!({ "threadId": 1 }));
@@ -167,6 +171,55 @@ fn too_many_hardware_breakpoints() {
     assert_eq!(stop["reason"], "exception", "{stop}");
     assert_eq!(stop["text"], "Command aborted.", "{stop}");
     dap.success("stackTrace", &json!({ "threadId": 1 }));
+    assert_eq!(dap.success("disconnect", &json!({})), Value::Null);
+    dap.wait_stderr(r#"-interpreter-exec console "monitor rbp all""#);
+}
+
+/// With a breakpoint at the program counter, GDB steps over it, cannot insert the
+/// breakpoints and stops without a reason. That is no `entry` stop for the DAP client.
+#[test]
+fn too_many_hardware_breakpoints_after_a_step() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+    dap.success(
+        "setFunctionBreakpoints",
+        &json!({ "breakpoints": [{ "name": "dup" }, { "name": "dup" }, { "name": "main" }] }),
+    );
+
+    dap.success("continue", &json!({ "threadId": 1 }));
+    let output = dap.event("output");
+    let stop = dap.event("stopped");
+
+    assert_eq!(output["category"], "stdout", "{output}");
+    assert!(
+        output["output"].as_str().unwrap().contains("FPB"),
+        "{output}"
+    );
+    assert_eq!(stop["reason"], "exception", "{stop}");
+    assert!(
+        stop["text"].as_str().unwrap().contains("without a reason"),
+        "{stop}"
+    );
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// The members of a C++ access group take the place of the group.
+#[test]
+fn access_groups_are_flattened() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+    let object = dap.success("evaluate", &json!({ "expression": "g_object" }));
+    let reference = object["variablesReference"].clone();
+
+    let members = dap.success("variables", &json!({ "variablesReference": reference }));
+    let set = dap.success(
+        "setVariable",
+        &json!({ "variablesReference": reference, "name": "y", "value": "9" }),
+    );
+
+    assert_eq!(names(&members), ["x", "y"]);
+    assert_eq!(set, json!({ "value": "9" }));
+    dap.wait_stderr(r#"-var-assign "var1.public.y" "9""#);
     assert_eq!(dap.close_input(), Some(0));
 }
 

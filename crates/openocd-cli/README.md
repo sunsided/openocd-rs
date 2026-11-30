@@ -310,14 +310,19 @@ breakpoint with `verified: false` and the message of GDB. A stop at a breakpoint
 memory map, and GDB uses hardware breakpoints in the flash regions. A target has few
 hardware breakpoints (4 on a SAMD21), and one function can have more than one location.
 GDB inserts the breakpoints when the target resumes. With too many, GDB does not resume
-the target: the DAP client gets an `output` event with the reason and a `stopped` event
-with the reason `exception`, and the GDB log on the standard error names the breakpoint.
-GDB refuses to change breakpoints while the target runs. The debug adapter then halts the
-target, changes the breakpoints and lets the target run again, without a `stopped` event.
+the target, or stops it after one step over the breakpoint at the program counter: the
+DAP client gets an `output` event with the reason and a `stopped` event with the reason
+`exception`, and the GDB log on the standard error names the breakpoint. After such a
+failure, GDB can leave hardware breakpoints in OpenOCD (observed on a SAMD21). Thus
+`disconnect` removes all breakpoints of OpenOCD (`monitor rbp all`) before it lets the
+target run, also breakpoints that another client of that OpenOCD set. GDB refuses to
+change breakpoints while the target runs. The debug adapter then halts the target,
+changes the breakpoints and lets the target run again, without a `stopped` event.
 
 A variables reference is valid until the target runs again. The limits are 4096
 references for each stop, 16 levels of children, 1000 children and 256 locals for each
-request, and 1024 registers. A value beyond a limit has no children.
+request, and 1024 registers. A value beyond a limit has no children. The members of the
+C++ access groups `public`, `private` and `protected` show directly as children.
 
 `evaluate` does not change the target, in each context (`watch`, `hover`, `repl` and the
 others). The debug adapter sets `may-call-functions off` in GDB at the start, and

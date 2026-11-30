@@ -6,7 +6,8 @@
 //! - `state`: a `struct state` with `loops` (7) and `flags` (an array of 3 bytes);
 //! - `node`: a `struct node *` that points to itself, thus its children never end.
 //!
-//! The global `g_counter` is an `unsigned int` with the value 5. Variable objects have the
+//! The global `g_counter` is an `unsigned int` with the value 5. The global `g_object` is
+//! a C++ object: its only child is the access group `public` with `x` and `y`. Variable objects have the
 //! names of GDB: `var1` for a root, `var1.state` for a child. The records and the error
 //! texts follow GDB 17.1 (observed), except where a comment says otherwise.
 
@@ -99,10 +100,10 @@ impl Symbols {
             .insert(name.clone(), vec![(*expression).to_owned()]);
 
         format!(
-            r#"{token}^done,name="{name}",numchild="{}",value="{}",type="{}",thread-id="1",has_more="0""#,
+            r#"{token}^done,name="{name}",numchild="{}",value="{}",{}thread-id="1",has_more="0""#,
             node.children.len(),
             node.value,
-            node.kind
+            type_field(node.kind)
         )
     }
 
@@ -132,10 +133,10 @@ impl Symbols {
 
             let object = format!("{name}.{child}");
             children.push(format!(
-                r#"child={{name="{object}",exp="{child}",numchild="{}",value="{}",type="{}",thread-id="1"}}"#,
+                r#"child={{name="{object}",exp="{child}",numchild="{}",value="{}",{}thread-id="1"}}"#,
                 child_node.children.len(),
                 child_node.value,
-                child_node.kind
+                type_field(child_node.kind)
             ));
             self.objects.insert(object, child_path);
         }
@@ -316,6 +317,7 @@ fn root_node(root: &str) -> Option<Node> {
         "count" => Some(leaf("int", "42")),
         "g_counter" => Some(leaf("unsigned int", "5")),
         "state" => Some(branch("struct state", "{...}", &["loops", "flags"])),
+        "g_object" => Some(branch("Object", "{...}", &["public"])),
         "node" => Some(list_node()),
         _ => None,
     }
@@ -327,6 +329,8 @@ fn child_node(path: &[&str]) -> Option<Node> {
         [.., "next"] => Some(list_node()),
         ["node", .., "value"] => Some(leaf("int", "1")),
         ["state", "loops"] => Some(leaf("unsigned int", "7")),
+        ["g_object", "public"] => Some(branch("", "", &["x", "y"])),
+        ["g_object", "public", _] => Some(leaf("int", "3")),
         ["state", "flags"] => Some(branch("unsigned char [3]", "[3]", &["0", "1", "2"])),
         ["state", "flags", _] => Some(leaf("unsigned char", "0 '\\\\000'")),
         _ => None,
@@ -353,6 +357,16 @@ fn branch(kind: &'static str, value: &str, children: &[&str]) -> Node {
         kind,
         value: value.to_owned(),
         children: children.iter().map(|child| (*child).to_owned()).collect(),
+    }
+}
+
+/// Returns the `type` field of a value. A C++ access group (`public`) has no type
+/// (observed with GDB 17.1).
+fn type_field(kind: &str) -> String {
+    if kind.is_empty() {
+        String::new()
+    } else {
+        format!(r#"type="{kind}","#)
     }
 }
 

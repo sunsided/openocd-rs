@@ -29,7 +29,8 @@
 //! `-exec-continue` with a breakpoint stops at once at the first breakpoint. With more
 //! locations than [`breakpoints::HARDWARE_BREAKPOINTS`], it fails as GDB 17.1 did on a
 //! SAMD21 (observed): `^running` and `*running`, then `^error` with the same token, and
-//! the target stays halted.
+//! the target stays halted. When a breakpoint is at the program counter, GDB first steps
+//! over it and then stops without a reason, without `^error`.
 
 #![forbid(unsafe_code)]
 
@@ -381,6 +382,13 @@ impl Fake {
             r#"*running,thread-id="all""#.to_owned(),
         ];
 
+        if self.breakpoints.locations() > breakpoints::HARDWARE_BREAKPOINTS
+            && self.breakpoints.at_pc()
+        {
+            records.extend(stepped_over_and_refused());
+            return records;
+        }
+
         if self.breakpoints.locations() > breakpoints::HARDWARE_BREAKPOINTS {
             records.push(
                 r#"&"Cannot insert hardware breakpoint 5:Remote failure reply: 0E.\n""#.to_owned(),
@@ -463,6 +471,17 @@ impl Fake {
             )
         })
     }
+}
+
+/// Returns the records after `^running` when GDB steps over a breakpoint at the program
+/// counter and then cannot insert the breakpoints: no `^error`, but a stop without reason
+/// at the next instruction (observed with GDB 17.1 and OpenOCD 0.12.0 on a SAMD21).
+fn stepped_over_and_refused() -> Vec<String> {
+    vec![
+        r#"@"[fake.cpu] Can not find free FPB Comparator!\n""#.to_owned(),
+        r#"&"Cannot insert hardware breakpoint 3:Remote failure reply: 0E.\n""#.to_owned(),
+        r#"*stopped,frame={addr="0x08000102",func="main",args=[],file="main.c",fullname="/src/main.c",line="11",arch="armv7e-m"},thread-id="1",stopped-threads="all""#.to_owned(),
+    ]
 }
 
 /// Reports if the arguments of `-stack-list-frames` start after the two frames of the

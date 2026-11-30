@@ -359,8 +359,8 @@ impl DebugAdapter<'_> {
     ///
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_stopped(&mut self, results: &Tuple) -> Result<(), Failure> {
+        let after_run = self.target.run_token.take().is_some();
         self.target.halted();
-        self.target.run_token = None;
 
         if let Some(thread) = results.text("thread-id").and_then(|id| id.parse().ok()) {
             self.target.thread = Some(thread);
@@ -376,6 +376,12 @@ impl DebugAdapter<'_> {
         }
 
         match stop_reason(results) {
+            // GDB stops without a reason when it cannot insert a breakpoint after it
+            // stepped over the breakpoint at the program counter (observed with GDB 17.1
+            // on a SAMD21). Only the connection gives a stop without reason otherwise.
+            Stop::Halted(_) if after_run && results.text("reason").is_none() => {
+                self.refused_stop("GDB stopped the target without a reason.")
+            }
             Stop::Halted(reason) => {
                 let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
                 let all = results.text("stopped-threads") == Some("all");
@@ -417,6 +423,16 @@ impl DebugAdapter<'_> {
             return Ok(());
         }
 
+        self.refused_stop(message)
+    }
+
+    /// Sends the `output` and the `stopped` event for a command that did not let the
+    /// target run as asked. `message` is the reason of GDB.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    fn refused_stop(&mut self, message: &str) -> Result<(), Failure> {
         let text = format!(
             "The target did not run: {message} The GDB log on the standard error has the reason, for example a failed insert of a hardware breakpoint.\n"
         );

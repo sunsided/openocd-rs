@@ -81,6 +81,11 @@ impl DebugAdapter<'_> {
     /// (observed on OpenOCD 0.12.0 with a SAMD21). Thus `monitor resume` comes before the
     /// detach: GDB still sees a stopped target and accepts the detach.
     ///
+    /// After a failed insert of a hardware breakpoint, GDB can leave the other hardware
+    /// breakpoints in OpenOCD, and the target then halted after the detach (observed).
+    /// Thus `monitor rbp all` removes the breakpoints of OpenOCD before the resume. A
+    /// failure of it goes to the standard error only.
+    ///
     /// # Errors
     ///
     /// The [`Failure`] of a GDB command.
@@ -88,6 +93,13 @@ impl DebugAdapter<'_> {
         if self.target.running() {
             self.execute("-exec-interrupt").await?;
             self.wait_stop().await?;
+        }
+
+        if let Err(failure) = self.console("monitor rbp all").await {
+            report(&format!(
+                "cannot remove the breakpoints of OpenOCD: {}",
+                failure.message
+            ));
         }
 
         self.console("monitor resume").await?;

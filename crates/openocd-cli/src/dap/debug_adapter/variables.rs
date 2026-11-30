@@ -459,22 +459,13 @@ impl DebugAdapter<'_> {
         start: u32,
         count: u32,
     ) -> Result<Vec<Value>, Failure> {
-        let end = start.saturating_add(count);
-        let command = format!(
-            "-var-list-children --all-values {} {start} {end}",
-            mi::quote(name)
-        );
-        let results = self.execute(&command).await?;
-        let children = results
-            .get("children")
-            .and_then(mi::Value::as_list)
-            .unwrap_or_default();
+        let children = self.child_objects(name, start, count).await?;
         let depth = depth.saturating_add(1);
 
         let mut variables = Vec::new();
         let mut members = Vec::new();
 
-        for child in children.iter().filter_map(mi::Value::as_tuple) {
+        for child in &children {
             let display = child
                 .text("exp")
                 .or_else(|| child.text("name"))
@@ -491,6 +482,71 @@ impl DebugAdapter<'_> {
         self.variables.remember(reference, members);
 
         Ok(variables)
+    }
+
+    /// Returns the child tuples of the variable object `name`, from the index `start`, at
+    /// most `count`.
+    ///
+    /// For a C++ class, GDB gives the access groups `public`, `private` and `protected`
+    /// as children without a type (observed with GDB 17.1). The members of each group
+    /// take its place, so that the DAP client shows the members directly.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of `-var-list-children`.
+    async fn child_objects(
+        &mut self,
+        name: &str,
+        start: u32,
+        count: u32,
+    ) -> Result<Vec<Tuple>, Failure> {
+        let direct = self
+            .list_children(name, start, start.saturating_add(count))
+            .await?;
+        let mut children = Vec::new();
+
+        for child in direct {
+            let group = child.text("name").filter(|_| is_access_group(&child));
+
+            match group {
+                Some(group) => {
+                    let group = group.to_owned();
+                    children.extend(self.list_children(&group, 0, MAX_CHILDREN).await?);
+                }
+                None => children.push(child),
+            }
+        }
+
+        Ok(children)
+    }
+
+    /// Returns the child tuples of `-var-list-children` for `name` from `start` up to
+    /// `end`.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of `-var-list-children`.
+    async fn list_children(
+        &mut self,
+        name: &str,
+        start: u32,
+        end: u32,
+    ) -> Result<Vec<Tuple>, Failure> {
+        let command = format!(
+            "-var-list-children --all-values {} {start} {end}",
+            mi::quote(name)
+        );
+        let results = self.execute(&command).await?;
+        let children = results
+            .get("children")
+            .and_then(mi::Value::as_list)
+            .unwrap_or_default();
+
+        Ok(children
+            .iter()
+            .filter_map(mi::Value::as_tuple)
+            .cloned()
+            .collect())
     }
 
     /// Returns the registers of a frame.
@@ -647,9 +703,35 @@ impl DebugAdapter<'_> {
     }
 }
 
+/// Reports if `child` is a C++ access group: `public`, `private` or `protected` without a
+/// type.
+fn is_access_group(child: &Tuple) -> bool {
+    child.get("type").is_none()
+        && matches!(child.text("exp"), Some("public" | "private" | "protected"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only the access groups without a type are groups (records of GDB 17.1).
+    #[test]
+    fn access_groups() {
+        let child = |line: &str| match mi::parse(line).unwrap() {
+            mi::Record::Result { results, .. } => results,
+            other => panic!("no results in {other:?}"),
+        };
+
+        assert!(is_access_group(&child(
+            r#"1^done,name="var1.public",exp="public",numchild="3",value="",thread-id="1""#
+        )));
+        assert!(!is_access_group(&child(
+            r#"1^done,name="var1.public",exp="public",numchild="0",value="1",type="int""#
+        )));
+        assert!(!is_access_group(&child(
+            r#"1^done,name="var1.loops",exp="loops",numchild="0",value="7""#
+        )));
+    }
 
     /// References count from 1, end at the limit, and end with the stop.
     #[test]

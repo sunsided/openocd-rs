@@ -17,6 +17,8 @@ struct Breakpoint {
     number: u64,
     /// The number of locations: each takes one hardware breakpoint.
     locations: usize,
+    /// A location is at the program counter of the stop, `0x08000100`.
+    at_pc: bool,
 }
 
 /// The breakpoints of the fake GDB.
@@ -35,6 +37,12 @@ impl Breakpoints {
             .iter()
             .map(|breakpoint| breakpoint.locations)
             .sum()
+    }
+
+    /// Reports if a breakpoint is at the program counter: GDB then steps over it before
+    /// it inserts the breakpoints.
+    pub fn at_pc(&self) -> bool {
+        self.list.iter().any(|breakpoint| breakpoint.at_pc)
     }
 
     /// Returns the number of the first breakpoint, the one that the target hits.
@@ -62,6 +70,7 @@ impl Breakpoints {
         self.list.push(Breakpoint {
             number: self.last,
             locations,
+            at_pc: body.contains(r#"addr="0x08000100""#),
         });
 
         format!(
