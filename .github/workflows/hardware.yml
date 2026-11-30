@@ -65,6 +65,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
+          # The test firmware of the STM32F3 Discovery (firmware/stm32f3-test/).
+          targets: thumbv7em-none-eabihf
       # One profile for each board. To add a board, add a branch here, an option to the
       # `board` input and a label to the runner. Each board has its own Tcl port. Do not
       # add `adapter serial` to the SAMD21 profile: OpenOCD 0.12.0 stops with "buffer
@@ -104,6 +106,19 @@ jobs:
         run: |
           cargo test -p openocd --features probe-rs,probe-rs/builtin-targets --test it -- \
             --ignored "probe_rs::hardware_${TEST_BOARD}_"
+      # The tests of the `board` module flash this firmware. It is a workspace of its own,
+      # and its `.cargo/config.toml` selects the target, thus the step runs in its directory.
+      - name: Build the test firmware
+        if: env.TEST_BOARD == 'stm32f3discovery'
+        working-directory: firmware/stm32f3-test
+        run: cargo build --release
+      # The tests of the `board` module start their own OpenOCD with the board config, one
+      # test at a time. Thus they run before the OpenOCD of this job holds the adapter. If
+      # no test matches the filter, the step passes.
+      - name: Board tests that start OpenOCD
+        run: |
+          cargo test -p openocd --features process --test it -- \
+            --ignored "board::hardware_${TEST_BOARD}_"
       - name: Start OpenOCD
         run: |
           mapfile -t args < "$RUNNER_TEMP/openocd.args"
@@ -133,12 +148,12 @@ jobs:
       - name: Show the target state
         run: cargo run -p openocd-cli --bin ocdctl -- status
       # Only the tests of this board. The other live tests expect the dummy adapter and no
-      # target. The live job of ci.yml runs them. The probe-rs tests ran above.
-      # If no test matches the filter, the step passes.
+      # target. The live job of ci.yml runs them. The probe-rs tests and the tests that
+      # start OpenOCD themselves ran above. If no test matches the filter, the step passes.
       - name: Board tests with OpenOCD
         run: |
           cargo test --workspace --all-features -- \
-            --ignored "hardware_${TEST_BOARD}_" --skip probe_rs
+            --ignored "hardware_${TEST_BOARD}_" --skip probe_rs --skip board::
       # Wait for the exit, so that the adapter is free for the next job.
       - name: Stop OpenOCD
         if: always()
