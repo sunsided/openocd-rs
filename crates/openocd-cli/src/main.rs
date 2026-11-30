@@ -1,0 +1,128 @@
+//! `ocdctl`: a command line tool that controls OpenOCD through its Tcl-RPC interface.
+//!
+//! The tool is a thin shell over the crate `openocd`. It parses the command line, gets an
+//! OpenOCD instance, runs one command and writes the result.
+//!
+//! - [`cli`] has the command line and the session plan.
+//! - [`instance`] has the OpenOCD instance, attached or started.
+//! - [`commands`] has one module for each group of commands.
+//! - [`output`] writes results and errors as text or JSON.
+//! - [`failure`] has the failure type and the exit codes.
+//! - [`interrupt`] handles Ctrl-C.
+//!
+//! # End of the process
+//!
+//! [`main`] returns the exit code. No code calls `std::process::exit`, so each destructor
+//! runs and a session never leaves an OpenOCD process behind. A session is stopped in a
+//! clean way after the command, after an error, after a timeout and after Ctrl-C. A second
+//! Ctrl-C in that time kills OpenOCD.
+
+#![forbid(unsafe_code)]
+
+mod cli;
+mod commands;
+mod failure;
+mod instance;
+mod interrupt;
+mod output;
+
+use std::process::ExitCode;
+
+use clap::{ArgMatches, CommandFactory, FromArgMatches};
+
+use crate::cli::{Cli, Command, Online, Options, Plan};
+use crate::failure::{Failure, Kind};
+use crate::instance::{Instance, Setup, limited};
+use crate::interrupt::Interrupt;
+use crate::output::Output;
+
+/// Parses the command line, runs the command and returns the exit code.
+fn main() -> ExitCode {
+    let parsed = Cli::command()
+        .try_get_matches()
+        .and_then(|matches| Cli::from_arg_matches(&matches).map(|cli| (cli, matches)));
+
+    let (cli, matches) = match parsed {
+        Ok(parsed) => parsed,
+        Err(error) => return usage_exit(&error),
+    };
+    let output = Output::new(cli.options.json);
+
+    match run(&cli, &matches, &output) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            output.report(&failure);
+            ExitCode::from(failure.kind.exit_code())
+        }
+    }
+}
+
+/// Prints the help text or the usage error of clap and returns the exit code for it.
+fn usage_exit(error: &clap::Error) -> ExitCode {
+    // Nothing can report a failure of the standard output or the standard error.
+    drop(error.print());
+
+    if error.use_stderr() {
+        ExitCode::from(Kind::Usage.exit_code())
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Runs the command of `cli`.
+///
+/// # Errors
+///
+/// The [`Failure`] of the command or of the session.
+fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> {
+    match &cli.command {
+        Command::Online(command) => {
+            let plan = Plan::new(matches, cli.options.attach.as_deref())?;
+            let setup = Setup {
+                binary: cli.options.openocd.as_ref(),
+                search: &cli.options.search,
+                limit: cli.options.timeout.unwrap_or(commands::DEFAULT_LIMIT),
+            };
+
+            async_io::block_on(Box::pin(online(
+                command,
+                &plan,
+                &setup,
+                &cli.options,
+                output,
+            )))
+        }
+    }
+}
+
+/// Gets the OpenOCD instance, runs `command` and stops the session.
+///
+/// The session is stopped also when the command fails, when its time limit is over and
+/// when a signal arrives.
+///
+/// # Errors
+///
+/// The [`Failure`] of the command. When the command is successful, the failure of the stop.
+async fn online(
+    command: &Online,
+    plan: &Plan,
+    setup: &Setup<'_>,
+    options: &Options,
+    output: &Output,
+) -> Result<(), Failure> {
+    let mut interrupt = Interrupt::install()?;
+    let instance = interrupt.guard(Instance::open(plan, setup)).await?;
+    let mut log = instance.log(options.verbose);
+
+    let work = limited(
+        Some(setup.limit),
+        Box::pin(commands::run(command, &instance, output)),
+    );
+    let result = interrupt.guard(log.during(work)).await;
+
+    // A second signal drops this future, and the dropped session kills OpenOCD.
+    let closed = interrupt.guard(instance.close()).await;
+    log.drain();
+
+    result.and(closed)
+}

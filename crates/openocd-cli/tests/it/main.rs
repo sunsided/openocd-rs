@@ -1,0 +1,20 @@
+//! End-to-end tests: each test runs the built `ocdctl` binary.
+//!
+//! - `server`: a scripted Tcl-RPC server that takes the place of OpenOCD (attach mode).
+//! - `tool`: helpers that run the tool and find the stand-in binary `fake-openocd`
+//!   (spawn mode).
+//! - `usage`: the help texts, the usage errors and the exit codes.
+//! - `attach` and `spawn`: the two ways to get an OpenOCD instance.
+//!
+//! The modules are test code as a whole, so that the helpers can unwrap.
+
+#[cfg(test)]
+mod attach;
+#[cfg(test)]
+mod server;
+#[cfg(test)]
+mod spawn;
+#[cfg(test)]
+mod tool;
+#[cfg(test)]
+mod usage;

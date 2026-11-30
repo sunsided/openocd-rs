@@ -1,0 +1,318 @@
+//! The command line of `ocdctl`: the global options, the commands and the session plan.
+//!
+//! The doc comments of the items here are the help text of the tool.
+
+use std::collections::BTreeMap;
+use std::env;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use clap::{ArgMatches, Args, Parser, Subcommand};
+
+use crate::commands::rpc;
+use crate::failure::{Failure, Kind};
+
+/// The environment variable with the address of a running OpenOCD.
+pub const ADDRESS_ENV: &str = "OPENOCD_TCL_ADDR";
+
+/// The address of the Tcl port when OpenOCD runs on this computer with its defaults.
+pub const DEFAULT_ADDRESS: &str = "127.0.0.1:6666";
+
+/// The exit code table at the end of the help text.
+const EXIT_CODES: &str = "\
+Exit codes:
+    0  success
+    1  failure that has no other code
+    2  usage error
+    3  no connection to OpenOCD, or OpenOCD did not start
+    4  OpenOCD ran a command and the command failed
+    5  the command did not complete in the permitted time
+    6  this OpenOCD does not have a command that the operation needs
+  130  interrupted
+
+Session:
+  With -f or -c, ocdctl starts its own OpenOCD on a free Tcl port and stops it at the
+  end. Without them, it attaches to a running OpenOCD: at --attach, or at the address in
+  OPENOCD_TCL_ADDR, or at 127.0.0.1:6666.";
+
+/// Control OpenOCD through its Tcl-RPC interface.
+#[derive(Debug, Parser)]
+#[command(name = "ocdctl", version, after_help = EXIT_CODES)]
+pub struct Cli {
+    /// The options that all commands share.
+    #[command(flatten)]
+    pub options: Options,
+
+    /// The command to run.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// The options that all commands share.
+///
+/// The options that describe a session (`-f`, `-c` and `-s`) must be before the name of
+/// the command, as with OpenOCD itself. Clap does not keep the sequence of an option that
+/// is on both sides of a command name. The other options are global: they can also be
+/// after the name of a command.
+///
+/// The field names are the identifiers of clap. An argument of a command must not have
+/// the name of a global field, because it would replace the option in that command.
+#[derive(Debug, Args)]
+pub struct Options {
+    /// Attach to a running OpenOCD at this address of its Tcl port
+    ///
+    /// Without this option and without -f and -c, the address is the value of the
+    /// environment variable `OPENOCD_TCL_ADDR`, or 127.0.0.1:6666. The option cannot be
+    /// used together with -f or -c.
+    #[arg(long, global = true, value_name = "HOST:PORT")]
+    pub attach: Option<String>,
+
+    /// Start OpenOCD with this config script (can be used more than once)
+    ///
+    /// OpenOCD gets the -f and -c options in the sequence in which they are given here.
+    /// Put them before the name of the command.
+    #[arg(short = 'f', long = "file", value_name = "SCRIPT")]
+    pub files: Vec<PathBuf>,
+
+    /// Start OpenOCD with this command (can be used more than once)
+    ///
+    /// Put the option before the name of the command.
+    #[arg(short = 'c', long = "command", value_name = "COMMAND")]
+    pub commands: Vec<String>,
+
+    /// Add a directory to the search path for config scripts (can be used more than once)
+    ///
+    /// Put the option before the name of the command.
+    #[arg(short = 's', long, value_name = "DIR")]
+    pub search: Vec<PathBuf>,
+
+    /// The OpenOCD binary to start
+    ///
+    /// The default is the value of the environment variable OPENOCD, or `openocd` on PATH.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub openocd: Option<PathBuf>,
+
+    /// Time limit in seconds for the start of OpenOCD, the connection and the command
+    ///
+    /// The default is 10 seconds. A fraction is permitted, for example 0.5. The command
+    /// `flash` has a limit only when this option is given. The commands `events` and
+    /// `rtt stream` have no limit after the connection is open.
+    #[arg(long, global = true, value_name = "SECONDS", value_parser = seconds)]
+    pub timeout: Option<Duration>,
+
+    /// Write the result as JSON
+    ///
+    /// The result is one JSON document on one line of the standard output. An error is
+    /// one JSON object on the standard error.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Show the log of the OpenOCD that ocdctl started on the standard error
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
+}
+
+/// All commands of the tool.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// The commands that talk to an OpenOCD instance.
+    #[command(flatten)]
+    Online(Online),
+}
+
+/// The commands that talk to an OpenOCD instance.
+#[derive(Debug, Subcommand)]
+pub enum Online {
+    /// Run one Tcl command in OpenOCD and print its reply
+    Rpc(rpc::RpcArgs),
+}
+
+/// One `-f` or `-c` option. OpenOCD runs them in the sequence of the command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// A config script (`-f`).
+    File(PathBuf),
+    /// A command (`-c`).
+    Command(String),
+}
+
+/// How the tool gets its OpenOCD instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Plan {
+    /// Attach to the OpenOCD instance at this address.
+    Attach(String),
+
+    /// Start a session with these steps.
+    Spawn(Vec<Step>),
+}
+
+impl Plan {
+    /// Makes the plan from the parsed command line and, for the attach address, the
+    /// environment.
+    ///
+    /// The options `-f` and `-c` select a session. The environment variable has no effect
+    /// then, so that a shell with `OPENOCD_TCL_ADDR` can still start sessions.
+    ///
+    /// # Errors
+    ///
+    /// A usage [`Failure`] when the command line has `--attach` together with `-f` or `-c`.
+    pub fn new(matches: &ArgMatches, attach: Option<&str>) -> Result<Self, Failure> {
+        let steps = steps(matches);
+
+        match (attach, steps.is_empty()) {
+            (Some(_), false) => Err(Failure::new(
+                Kind::Usage,
+                "--attach cannot be used together with -f or -c",
+            )),
+            (Some(address), true) => Ok(Self::Attach(address.to_owned())),
+            (None, false) => Ok(Self::Spawn(steps)),
+            (None, true) => Ok(Self::Attach(
+                env::var(ADDRESS_ENV)
+                    .ok()
+                    .filter(|address| !address.is_empty())
+                    .unwrap_or_else(|| DEFAULT_ADDRESS.to_owned()),
+            )),
+        }
+    }
+}
+
+/// Returns the `-f` and `-c` options in the sequence of the command line.
+///
+/// `matches` is the result for the complete command line. Clap gives each value its
+/// position, and the positions of the two options merge into one sequence.
+fn steps(matches: &ArgMatches) -> Vec<Step> {
+    let mut steps: BTreeMap<usize, Step> = positions::<PathBuf>(matches, "files")
+        .map(|(index, script)| (index, Step::File(script)))
+        .collect();
+
+    steps.extend(
+        positions::<String>(matches, "commands")
+            .map(|(index, command)| (index, Step::Command(command))),
+    );
+
+    steps.into_values().collect()
+}
+
+/// Returns the values of the option `id` with their positions on the command line.
+fn positions<T>(matches: &ArgMatches, id: &str) -> impl Iterator<Item = (usize, T)>
+where
+    T: Clone + Send + Sync + 'static,
+{
+    let indices = matches.indices_of(id).into_iter().flatten();
+    let values = matches.try_get_many::<T>(id).ok().flatten();
+
+    indices.zip(values.into_iter().flatten().cloned())
+}
+
+/// Reads a time in seconds, with an optional fraction.
+///
+/// # Errors
+///
+/// A text for the user when the value is not a number, is not above zero or is too large.
+pub fn seconds(text: &str) -> Result<Duration, String> {
+    let refuse = || format!("`{text}` is not a time in seconds above zero");
+    let value: f64 = text.parse().map_err(|_| refuse())?;
+    let duration = Duration::try_from_secs_f64(value).map_err(|_| refuse())?;
+
+    if duration.is_zero() {
+        return Err(refuse());
+    }
+
+    Ok(duration)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::{CommandFactory, FromArgMatches};
+
+    use super::*;
+
+    /// Parses a command line without the program name.
+    fn matches(arguments: &[&str]) -> ArgMatches {
+        Cli::command()
+            .try_get_matches_from(std::iter::once("ocdctl").chain(arguments.iter().copied()))
+            .unwrap()
+    }
+
+    /// Makes a file step.
+    fn file(script: &str) -> Step {
+        Step::File(PathBuf::from(script))
+    }
+
+    /// Makes a command step.
+    fn command(text: &str) -> Step {
+        Step::Command(text.to_owned())
+    }
+
+    /// The definition of the command line has no conflicts that clap can find.
+    #[test]
+    fn definition_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    /// Options before the command name keep their sequence.
+    #[test]
+    fn steps_before_the_command() {
+        let matches = matches(&["-f", "a.cfg", "-c", "init", "-f", "b.cfg", "rpc", "x"]);
+
+        assert_eq!(
+            steps(&matches),
+            [file("a.cfg"), command("init"), file("b.cfg")]
+        );
+    }
+
+    /// The session options are refused after the command name, where clap would lose
+    /// their sequence.
+    #[test]
+    fn steps_after_the_command_are_refused() {
+        for option in ["-f", "-c", "-s"] {
+            let result = Cli::command().try_get_matches_from(["ocdctl", "rpc", "x", option, "y"]);
+
+            assert!(result.is_err(), "{option} is accepted after the command");
+        }
+    }
+
+    /// The other options are accepted on both sides of the command name.
+    #[test]
+    fn global_options_are_on_both_sides() {
+        for arguments in [
+            ["--json", "--attach", "h:1", "rpc", "x"],
+            ["rpc", "x", "--json", "--attach", "h:1"],
+        ] {
+            let cli = Cli::from_arg_matches(&matches(&arguments)).unwrap();
+
+            assert!(cli.options.json, "{arguments:?}");
+            assert_eq!(cli.options.attach.as_deref(), Some("h:1"), "{arguments:?}");
+        }
+    }
+
+    /// `-f` or `-c` selects a session, and `--attach` with them is a usage error.
+    #[test]
+    fn plan_follows_the_options() {
+        let spawn = Plan::new(&matches(&["-c", "init", "rpc", "x"]), None).unwrap();
+        let attach = Plan::new(&matches(&["rpc", "x"]), Some("host:1")).unwrap();
+        let both = Plan::new(&matches(&["-f", "a", "rpc", "x"]), Some("host:1"));
+
+        assert_eq!(spawn, Plan::Spawn(vec![command("init")]));
+        assert_eq!(attach, Plan::Attach("host:1".to_owned()));
+        assert_eq!(both.unwrap_err().kind, Kind::Usage);
+    }
+
+    /// A search directory alone does not select a session.
+    #[test]
+    fn search_dir_does_not_spawn() {
+        let plan = Plan::new(&matches(&["-s", "dir", "rpc", "x"]), Some("h:1"));
+
+        assert_eq!(plan.unwrap(), Plan::Attach("h:1".to_owned()));
+    }
+
+    /// Seconds can have a fraction. Zero, negative values and text are refused.
+    #[test]
+    fn seconds_are_checked() {
+        assert_eq!(seconds("2"), Ok(Duration::from_secs(2)));
+        assert_eq!(seconds("0.5"), Ok(Duration::from_millis(500)));
+        assert!(seconds("0").is_err(), "zero is refused");
+        assert!(seconds("-1").is_err(), "a negative time is refused");
+        assert!(seconds("soon").is_err(), "text is refused");
+    }
+}
