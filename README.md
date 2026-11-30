@@ -114,6 +114,7 @@ them.
 | `openocd` | `async-net` | `tcl::async_net`: TCP connections and timeouts for each executor |
 | `openocd` | `tokio` | `tcl::tokio`: TCP connections and timeouts for the tokio runtime |
 | `openocd` | `process` | `process`: starts, supervises and stops OpenOCD; enables `async-net` |
+| `openocd` | `svd` | `svd`: reads SVD files, decodes peripheral registers and reads them through OpenOCD |
 | `openocd` | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD |
 | `openocd` | `probe-rs-cmsisdap-v1` | `control::ProbeRsTarget` also finds CMSIS-DAP v1 (USB HID) adapters; enables `probe-rs` |
 | `openocd-cli` | none | |
