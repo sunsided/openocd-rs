@@ -11,6 +11,11 @@ repository.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+# Renders the mermaid diagrams in the docs.
+rustdoc-args = ["--html-in-header", "docs/mermaid.html"]
+
 [dependencies]
 futures-lite.workspace = true
 

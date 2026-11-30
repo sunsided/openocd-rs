@@ -1,0 +1,35 @@
+---
+title: CI, Taskfile and hooks
+applyTo: ".github/workflows/**,Taskfile.dist.yaml,.pre-commit-config.yaml,scripts/**"
+summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use least privilege.
+---
+
+# CI, Taskfile and hooks stay in sync
+
+- The `ci` task in `Taskfile.dist.yaml` mirrors the jobs in `.github/workflows/ci.yml`. If
+  a change adds, removes or renames a CI job, or changes its flags, make the same change to
+  `task ci` and to the task that it calls. Apply this rule in the other direction too. Flag
+  each difference in review.
+- The jobs and their tasks are: `branch name` (`lint:branch`), `rustfmt` (`fmt:check`),
+  `clippy` (`lint:clippy`), `style` (`lint:separators`, `lint:readme`, `lint:typos`,
+  `lint:mermaid`), `rustdoc` (`doc`), `test` (`test`), `cargo-deny` (`deny`), `MSRV`
+  (`msrv`), `feature matrix` (`features`) and `coverage` (`coverage`).
+- These jobs are not part of `task ci`: `coverage` (it is only useful for the upload) and
+  `live tests (OpenOCD)` (it needs an OpenOCD process). `task test:live` runs the same cargo
+  command as the live job, but it does not start OpenOCD.
+- The live job starts OpenOCD with the dummy adapter. Its wait for the Tcl port has a time
+  limit. The step that stops OpenOCD has `if: always()`. Keep the port in `TCL_PORT` and in
+  `OPENOCD_TCL_ADDR` equal.
+- `security.yml` has no task. It submits the dependency graph on pushes to `main`.
+- Local hooks in `.pre-commit-config.yaml` call Taskfile tasks. The hooks must not contain
+  copies of the commands.
+- Pin each `uses:` to a full 40-character commit SHA, with a `# vX.Y.Z` comment. Reject tag
+  refs and branch refs. `dtolnay/rust-toolchain` uses `# master` and a `toolchain:` input.
+- The workflow sets `permissions: {}` at the top. Each job sets the least privilege that it
+  needs. Each `actions/checkout` sets `persist-credentials: false`.
+- Do not use `pull_request_target`. Do not put `${{ github.event.* }}` or other untrusted
+  expressions directly in `run:`. Pass them through `env:`.
+- `scripts/check-branch.sh` is the single definition of the allowed branch names. The
+  Taskfile, the hook and the CI `branch name` job use it.
+- If a new job must pass before a merge, also add it to the required status checks. Say
+  this in the PR.
