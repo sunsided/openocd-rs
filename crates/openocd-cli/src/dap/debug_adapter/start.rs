@@ -246,8 +246,16 @@ impl DebugAdapter<'_> {
                 .await?;
         }
 
-        let target = mi::quote(address);
-        self.execute(&format!("-target-select extended-remote {target}"))
+        // GDB reads the address as one bare word: a quoted address is a host name with
+        // quotes in it. Thus the address goes unquoted, and only these characters pass.
+        if address.is_empty() || !address.chars().all(is_address_char) {
+            return Err(Failure::new(
+                Kind::Usage,
+                format!("not a GDB port address of the form host:port: {address:?}"),
+            ));
+        }
+
+        self.execute(&format!("-target-select extended-remote {address}"))
             .await?;
 
         // GDB stops the target when it connects.
@@ -325,6 +333,12 @@ fn thread_list(results: &Tuple) -> Vec<Thread> {
             Some(Thread { id, name })
         })
         .collect()
+}
+
+/// Reports if `c` can be part of a GDB port address: a host name, an IPv4 or IPv6 address,
+/// and a port number.
+const fn is_address_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_' | '[' | ']')
 }
 
 #[cfg(test)]

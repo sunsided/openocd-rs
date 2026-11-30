@@ -373,6 +373,27 @@ fn attach_to_a_closed_port_fails() {
     assert_eq!(dap.close_input(), Some(0));
 }
 
+/// An address with characters outside host:port is refused before GDB gets it, so it
+/// cannot add a second GDB command.
+#[test]
+fn attach_refuses_a_bad_address() {
+    let mut dap = Dap::fake(&[]);
+    dap.initialize();
+
+    for address in [
+        "\"127.0.0.1:3333\"",
+        "127.0.0.1:3333\n-gdb-exit",
+        "host port",
+        "",
+    ] {
+        let message = dap.failure("attach", &json!({ "gdbAddress": address }));
+
+        assert!(message.contains("host:port"), "{message}");
+    }
+
+    assert_eq!(dap.close_input(), Some(0));
+}
+
 /// An unknown request and a message that is not JSON give no end of the debug adapter.
 #[test]
 fn bad_requests_do_not_stop_the_debug_adapter() {
@@ -420,7 +441,7 @@ fn launch_starts_a_session_for_gdb() {
     dap.wait_stderr(" for gdb connections");
     let port = session_gdb_port(&dap.stderr());
     dap.wait_stderr(&format!(
-        r#"-target-select extended-remote "127.0.0.1:{port}""#
+        "-target-select extended-remote 127.0.0.1:{port}"
     ));
 
     dap.success("disconnect", &json!({ "terminateDebuggee": true }));

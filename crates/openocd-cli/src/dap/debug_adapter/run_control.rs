@@ -254,7 +254,7 @@ impl DebugAdapter<'_> {
     /// # Errors
     ///
     /// The [`Failure`] of the command.
-    async fn console(&mut self, command: &str) -> Result<(), Failure> {
+    pub(super) async fn console(&mut self, command: &str) -> Result<(), Failure> {
         let command = format!("-interpreter-exec console {}", mi::quote(command));
 
         self.execute(&command).await.map(drop)
