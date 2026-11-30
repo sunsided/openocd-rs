@@ -1,23 +1,105 @@
-# Dependency submission (SPDX SBOM). Action refs are pinned to commit SHAs.
-# Reporting only: ci.yml and actions-lint.yml stay the blocking checks, so this job is not a
-# required status check.
-# The repository is private and has no GitHub Code Security. Thus this workflow has no code
-# scanning jobs (CodeQL, clippy SARIF, zizmor SARIF). Add them when the repository is public.
+# Code scanning (CodeQL, clippy and zizmor as SARIF) and dependency submission (SPDX SBOM).
+# Action refs are pinned to commit SHAs.
+# Reporting only: ci.yml and actions-lint.yml stay the blocking checks, so none of these jobs is
+# a required status check.
+# The repository is public, so code scanning is free. CodeQL default setup must stay off:
+# it blocks the uploads of this workflow.
 name: Security
 
 on:
   push:
     branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
 
 permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    # Fork PRs get no upload token.
+    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [rust, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  clippy-sarif:
+    name: clippy (SARIF)
+    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # install-action has no manifest for these tools, and its cargo-binstall fallback failed
+      # on a GitHub download (status 618). `cargo install` builds them; rust-cache keeps
+      # ~/.cargo/bin, so later runs skip the build. The versions are explicit.
+      - name: Install clippy-sarif and sarif-fmt
+        run: cargo install --locked clippy-sarif@0.8.0 sarif-fmt@0.8.0
+      # No -D warnings: findings become alerts here. The blocking clippy job is in ci.yml and
+      # uses the same flags. `shell: bash` sets pipefail, so a compile error fails the step.
+      - name: Run clippy
+        shell: bash
+        run: >
+          cargo clippy --workspace --all-targets --all-features --message-format=json
+          | clippy-sarif | tee clippy.sarif | sarif-fmt
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: clippy.sarif
+          category: clippy
+
+  zizmor-sarif:
+    name: zizmor (SARIF)
+    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The default mode uploads SARIF under the category "zizmor" and does not fail the job.
+      # The blocking zizmor run is in actions-lint.yml.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+
   dependencies:
     name: SBOM and dependency submission
-    # Submissions describe the default branch. The workflow runs on pushes to it only.
+    # Submissions describe the default branch. PRs and the schedule do not submit.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write

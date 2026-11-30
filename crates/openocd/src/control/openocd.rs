@@ -559,7 +559,7 @@ mod tests {
     /// and sends no third one.
     #[test]
     fn write_stops_at_the_first_failure() {
-        let mut target = target(&["0 ", "1 write_memory: failed to write memory"]);
+        let mut target = target(&["0 ", "1 NONE write_memory: failed to write memory"]);
         let data = vec![0; MAX_MEMORY_ELEMENTS * 2 + 1];
 
         assert!(matches!(
@@ -581,9 +581,9 @@ mod tests {
     #[test]
     fn errors_are_the_errors_of_the_client() {
         let mut target = target(&[
-            "-304 ",
-            "-4 ",
-            "1 read_memory: failed to read memory",
+            "-304 NONE ",
+            "-4 NONE ",
+            "1 NONE read_memory: failed to read memory",
             "0 0x1 0x2",
         ]);
         let mut one = [0; 1];
@@ -626,7 +626,7 @@ mod tests {
     /// A failed verification sends no reset, and a refused path sends nothing.
     #[test]
     fn flash_and_run_stops_at_a_failure() {
-        let mut target = target(&["1 ** Verify Failed **"]);
+        let mut target = target(&["1 NONE ** Verify Failed **"]);
 
         assert!(matches!(
             block_on(target.flash_and_run("fw.elf")),

@@ -34,7 +34,13 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
   The schedule does nothing until the repository variable `HARDWARE_RUNNER_ENABLED` is
   `true`. Keep the runner labels equal in the workflow, in `.github/actionlint.yaml` and in
   `docs/hardware-runner.md`, which tells how to set up the runner.
-- `security.yml` has no task. It submits the dependency graph on pushes to `main`.
+- `security.yml` has no task and is not a required check. Its jobs `CodeQL (rust)`,
+  `CodeQL (actions)`, `clippy (SARIF)` and `zizmor (SARIF)` upload to code scanning on pushes
+  to `main`, on PRs and once a week. They skip fork PRs, which get no upload token. Each
+  `upload-sarif` call has its own `category`. Keep the clippy command equal to the `clippy`
+  job of `ci.yml`, without `-D warnings`. CodeQL default setup must stay off, because it
+  blocks these uploads. The job `SBOM and dependency submission` runs on pushes to `main`
+  only.
 - `release-plz.yml` and `publish-crates-io.yml` have no task (CONTRIBUTING.md, Releases).
   `release-plz.yml` uses the token of the release GitHub App, because PRs and tags that
   `GITHUB_TOKEN` creates start no other workflows. The `verify` job of

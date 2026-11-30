@@ -107,6 +107,8 @@ where
     /// - [`Error::Unsupported`] when the OpenOCD instance has no `get_reg`.
     /// - [`Error::Command`] with the text `unknown register '<name>'` for a name that the
     ///   target does not have. Observed.
+    /// - [`Error::TargetNotHalted`] when the target is not halted. Observed on upstream
+    ///   master and the Espressif fork with a `testee` target.
     /// - [`Error::UnexpectedReply`] when the reply is not a dict of hexadecimal values.
     /// - [`Error::InvalidArgument`] when a name contains the byte `0x00` or `0x1a`.
     /// - See [`Error`] for the other errors.
@@ -385,7 +387,10 @@ mod tests {
     fn unknown_register_text() {
         let mut client = scripted(
             all(),
-            &["1 unknown register 'pc'", "1 unknown register 'pc'"],
+            &[
+                "1 NONE unknown register 'pc'",
+                "1 NONE unknown register 'pc'",
+            ],
         );
 
         assert!(matches!(

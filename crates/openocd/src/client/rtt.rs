@@ -338,8 +338,8 @@ mod tests {
         let mut client = scripted(
             all(),
             &[
-                "-4 RTT is not configured\n",
-                "-4 rtt: Control block not available",
+                "-4 NONE RTT is not configured\n",
+                "-4 NONE rtt: Control block not available",
             ],
         );
 

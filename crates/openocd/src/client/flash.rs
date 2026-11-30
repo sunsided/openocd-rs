@@ -425,7 +425,7 @@ mod tests {
     /// `program` sends the path as a quoted word and each option as a plain word.
     #[test]
     fn program_commands() {
-        let mut client = scripted(all(), &["0 ", "0 ", "1 ** Programming Failed **"]);
+        let mut client = scripted(all(), &["0 ", "0 ", "1 NONE ** Programming Failed **"]);
 
         block_on(client.program("fw.elf", &ProgramOptions::default())).unwrap();
         block_on(client.program(
@@ -604,7 +604,7 @@ mod tests {
     /// The observed failure of `verify_image` for an absent file has no text.
     #[test]
     fn verify_image_without_file() {
-        let mut client = scripted(None, &["-1202 "]);
+        let mut client = scripted(None, &["-1202 NONE "]);
 
         assert!(matches!(
             block_on(client.verify_image("/no such", None)),
