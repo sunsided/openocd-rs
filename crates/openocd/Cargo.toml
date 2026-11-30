@@ -51,5 +51,10 @@ win32job = { workspace = true, optional = true }
 async-net.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 
+# A test run on real hardware. It starts OpenOCD, thus it needs the process module.
+[[example]]
+name = "hil_stm32f3discovery"
+required-features = ["process"]
+
 [lints]
 workspace = true

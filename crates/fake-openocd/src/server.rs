@@ -10,6 +10,7 @@
 //! | `fake args` | the arguments of the process, one for each line | |
 //! | `fake cwd` | the working directory | |
 //! | `fake env NAME` | the value of the environment variable `NAME` | |
+//! | `fake log TEXT` | empty | writes `TEXT` as one line to the log |
 //! | `fake grandchild` | the port of the new process | starts a process that never ends |
 
 use std::env;
@@ -78,6 +79,11 @@ fn connection(mut stream: TcpStream, context: &Context) {
 fn reply_to(command: &str, context: &Context) -> String {
     if let Some(name) = command.strip_prefix("fake env ") {
         return env::var(name).unwrap_or_default();
+    }
+
+    if let Some(text) = command.strip_prefix("fake log ") {
+        eprintln!("{text}");
+        return String::new();
     }
 
     match command {
