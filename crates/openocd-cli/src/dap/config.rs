@@ -224,6 +224,9 @@ pub fn openocd_args(arguments: &[String]) -> Result<OpenOcdArgs, Failure> {
 }
 
 #[cfg(test)]
+mod vscode;
+
+#[cfg(test)]
 mod tests {
     use serde_json::json;
 

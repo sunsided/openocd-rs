@@ -410,6 +410,97 @@ on OpenOCD and its config scripts, for example on a handler for the target event
 The debug adapter also ends at the end of its standard input and after a signal. In each
 case it stops GDB and its session.
 
+### VS Code
+
+VS Code finds a debug adapter only through an extension that declares the debug type. The
+directory [`editors/vscode`](https://github.com/sunsided/openocd-rs/tree/main/editors/vscode)
+has a small extension for the type `ocdctl`. It starts `ocdctl dap` for each debug run,
+and it gives VS Code the fields of `launch` and `attach` for completion and checks in
+`launch.json`. The extension is not on the Visual Studio Marketplace. Install it from a
+package file:
+
+```sh
+cd editors/vscode
+npx @vscode/vsce package --no-dependencies --skip-license
+code --install-extension ocdctl-0.1.0.vsix
+```
+
+The extension has two settings:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ocdctl.path` | `ocdctl` | The program. A name without a directory is found on `PATH` |
+| `ocdctl.args` | `["dap"]` | The arguments. They must contain `dap`, for example `["-v", "dap", "--gdb", "arm-none-eabi-gdb"]` |
+
+The debug adapter starts in the workspace folder, thus a relative `program` starts there.
+An example `.vscode/launch.json`, with one configuration that starts OpenOCD and one that
+attaches to an OpenOCD that runs already:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "ocdctl",
+      "request": "launch",
+      "name": "Launch with OpenOCD",
+      "openocdArgs": ["-f", "board/stm32f3discovery.cfg"],
+      "program": "${workspaceFolder}/target/thumbv7em-none-eabihf/debug/firmware"
+    },
+    {
+      "type": "ocdctl",
+      "request": "attach",
+      "name": "Attach with RTT",
+      "gdbAddress": "127.0.0.1:3333",
+      "tclAddress": "127.0.0.1:6666",
+      "program": "${workspaceFolder}/build/firmware.elf",
+      "rtt": { "address": "0x200000bc", "size": 16 }
+    }
+  ]
+}
+```
+
+Add `"flash": true` to the `launch` configuration to write the program before the debug
+run. The output of RTT channel 0 shows in the debug console.
+
+A test of the extension checks that the fields in its `package.json` are the fields of the
+debug adapter. VS Code itself is not part of the tests.
+
+### Neovim
+
+[nvim-dap](https://github.com/mfussenegger/nvim-dap) starts a debug adapter from its own
+configuration and needs no extension. A configuration for `init.lua`:
+
+```lua
+local dap = require('dap')
+
+dap.adapters.ocdctl = {
+  type = 'executable',
+  command = 'ocdctl',
+  args = { 'dap' },
+}
+
+dap.configurations.rust = {
+  {
+    type = 'ocdctl',
+    request = 'attach',
+    name = 'Attach to OpenOCD',
+    gdbAddress = '127.0.0.1:3333',
+    program = '${workspaceFolder}/build/firmware.elf',
+  },
+  {
+    type = 'ocdctl',
+    request = 'launch',
+    name = 'Launch with OpenOCD',
+    openocdArgs = { '-f', 'board/stm32f3discovery.cfg' },
+    program = '${workspaceFolder}/build/firmware.elf',
+  },
+}
+```
+
+nvim-dap sends the fields of the configuration as the arguments of `launch` and `attach`,
+and it replaces `${workspaceFolder}`. This configuration was not tested with Neovim.
+
 ## Terminal UI
 
 `ocdctl tui` is an interactive terminal UI. It shows the USB adapters of this computer, the
@@ -423,8 +514,9 @@ cargo install --path crates/openocd-cli --features tui
 The UI gets its OpenOCD instance as each other command does: `--attach <HOST:PORT>`, or a
 session with `-f`, `-c` and `-s` before `tui`. In the UI, `a` attaches to another address,
 and `s` starts a session for the selected USB adapter: select a board or target script, and
-the UI starts OpenOCD with the interface script of the adapter, its serial number and that
-script.
+the UI starts OpenOCD with the interface script of the adapter and that script. The serial
+number of the adapter goes to OpenOCD only when two equal adapters are connected (OpenOCD
+0.12.0 stops on `adapter serial` with a CMSIS-DAP v1 adapter).
 
 - **Adapters:** the list changes when a device is plugged in or removed (hot-plug events of
   the operating system, no polling). Each row has the USB IDs, the vendor, the product, the
