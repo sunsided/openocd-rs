@@ -17,9 +17,7 @@
 //! The end of the debug run stops RTT and the servers (`rtt stop`, `rtt server stop
 //! <port>`), also for an attached OpenOCD instance.
 //!
-//! SWO is not part of this: OpenOCD 0.12.0 gives the TPIU data of `$tpiu_name` without the
-//! decode of the ITM packets, and the decode needs the clock of the target. The test
-//! board, a Cortex-M0+, has no SWO.
+//! SWO output is in the module `swo`.
 
 use std::io::{self, Read};
 use std::net::{Ipv4Addr, TcpListener, TcpStream, ToSocketAddrs};

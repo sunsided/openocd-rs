@@ -25,13 +25,16 @@
 //!     main -- Tcl-RPC --> openocd
 //!     openocd -- RTT TCP stream --> rtt[rtt threads]
 //!     rtt -- Input --> main
+//!     openocd -- trace notifications --> swo[swo thread]
+//!     swo -- Input --> main
 //! ```
 //!
 //! Two threads read the blocking pipes: the standard input of `ocdctl` and the standard
 //! output of GDB. They send each message to one queue. The main thread takes the messages
 //! in sequence, so that one DAP request is complete before the next one starts. With
 //! RTT, one thread for each channel reads the RTT server of OpenOCD and sends the text to
-//! the same queue.
+//! the same queue. With SWO, one thread reads the trace notifications of OpenOCD, decodes
+//! the ITM packets and sends the text to the same queue.
 //!
 //! # Output
 //!

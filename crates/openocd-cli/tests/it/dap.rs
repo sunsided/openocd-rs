@@ -9,6 +9,7 @@
 //! `configurationDone`.
 
 mod rtt;
+mod swo;
 mod views;
 
 use std::collections::VecDeque;

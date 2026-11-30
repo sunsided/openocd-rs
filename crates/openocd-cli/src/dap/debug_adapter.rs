@@ -13,6 +13,7 @@
 //! - [`breakpoints`] has the requests that set breakpoints.
 //! - [`variables`] has `scopes`, `variables`, `setVariable` and `evaluate`.
 //! - [`rtt`] sends the data of RTT channels as `output` events.
+//! - [`swo`] sends the writes to ITM stimulus ports, through SWO, as `output` events.
 
 mod breakpoints;
 mod memory;
@@ -20,6 +21,7 @@ mod rtt;
 mod run_control;
 mod start;
 mod stop;
+mod swo;
 mod variables;
 
 use std::collections::VecDeque;
