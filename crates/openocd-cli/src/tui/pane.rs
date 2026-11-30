@@ -126,8 +126,8 @@ mod tests {
     #[test]
     fn text_joins_parts_of_lines() {
         let mut lines = Lines::default();
-        lines.push_text("hel");
-        lines.push_text("lo\r\nwor");
+        lines.push_text("he");
+        lines.push_text("llo\r\nwor");
         lines.push_text("ld\n");
 
         assert_eq!(text(&lines, 10), ["hello", "world", ""]);
