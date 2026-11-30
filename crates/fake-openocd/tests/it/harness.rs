@@ -135,11 +135,20 @@ fn marker_is_found() {
 fn marker_timeout_returns_the_lines() {
     block_on(async {
         with_target(&fake(), async |_target, session| {
-            let error = wait_for_log_marker(session, "never written", SHORT)
+            write_log(session, "TEST FAILED: 1 failed").await;
+
+            let error = wait_for_log_marker(session, "TEST OK", SHORT)
                 .await
                 .unwrap_err();
 
             assert!(!error.closed);
+            assert!(
+                error
+                    .lines
+                    .iter()
+                    .any(|line| line.text().contains("TEST FAILED")),
+                "{error}"
+            );
             assert!(
                 error
                     .lines

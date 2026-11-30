@@ -71,6 +71,8 @@ use crate::process::{Builder, Error, LogLine, Session, TAIL_LINES};
 ///
 /// The errors of [`Builder::spawn`], [`Session::tcl`] and [`Session::shutdown`]. After
 /// an error of the first two, `test` did not run.
+/// After an error of [`Session::shutdown`], the value that `test` returned is lost. That
+/// error is rare: the session kills OpenOCD when the other steps fail.
 pub async fn with_target<T>(
     builder: &Builder,
     test: impl AsyncFnOnce(&mut OpenOcdTarget<TcpStream>, &Session) -> T,
