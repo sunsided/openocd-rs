@@ -7,6 +7,7 @@
 //! `docs/adr/0001-dap-adapter.md` gives the reasons.
 //!
 //! - [`protocol`] has the framing and the message types of DAP.
+//! - [`base64`] encodes and decodes the memory contents of DAP.
 //! - [`mi`] parses the output of GDB/MI.
 //! - [`gdb`] starts GDB and reads its output.
 //! - [`config`] reads the arguments of `launch` and `attach`.
@@ -22,11 +23,15 @@
 //!     gdb -- GDB/MI output --> gdbout
 //!     gdb -- GDB remote protocol --> openocd[OpenOCD]
 //!     main -- Tcl-RPC --> openocd
+//!     openocd -- RTT TCP stream --> rtt[rtt threads]
+//!     rtt -- Input --> main
 //! ```
 //!
 //! Two threads read the blocking pipes: the standard input of `ocdctl` and the standard
 //! output of GDB. They send each message to one queue. The main thread takes the messages
-//! in sequence, so that one DAP request is complete before the next one starts.
+//! in sequence, so that one DAP request is complete before the next one starts. With
+//! RTT, one thread for each channel reads the RTT server of OpenOCD and sends the text to
+//! the same queue.
 //!
 //! # Output
 //!
@@ -40,6 +45,7 @@
 //! signal. In each case it detaches GDB, stops GDB and stops the session that it started.
 //! A second signal kills them.
 
+pub mod base64;
 pub mod config;
 pub mod debug_adapter;
 pub mod gdb;
@@ -90,6 +96,14 @@ pub enum Input {
 
     /// The output of GDB ended: GDB ended.
     GdbEnd,
+
+    /// Text for a DAP `output` event, for example RTT data.
+    Output {
+        /// The category of the event, for example `stdout`.
+        category: String,
+        /// The text.
+        text: String,
+    },
 }
 
 /// Runs the debug adapter until `disconnect`, the end of the input or a signal. Then it

@@ -20,14 +20,33 @@
 //! Without `-gdb-set mi-async on`, `-exec-interrupt` fails while the target runs. A real
 //! GDB does not read commands in that state. As GDB 17.1 does, `-thread-info` fails while
 //! the target runs, and `-stack-list-frames` fails for a first frame after the stack.
+//!
+//! [`memory`] has the memory of the target. As GDB 17.1 does, the memory commands fail
+//! while the target runs, and `-gdb-set may-write-memory off` makes a write fail.
+//! [`breakpoints`] has the breakpoints, [`symbols`] the locals, variable objects,
+//! registers and expressions.
+//!
+//! `-exec-continue` with a breakpoint stops at once at the first breakpoint. With more
+//! locations than [`breakpoints::HARDWARE_BREAKPOINTS`], it fails as GDB 17.1 did on a
+//! SAMD21 (observed): `^running` and `*running`, then `^error` with the same token, and
+//! the target stays halted. When a breakpoint is at the program counter, GDB first steps
+//! over it and then stops without a reason, without `^error`.
 
 #![forbid(unsafe_code)]
+
+mod breakpoints;
+mod memory;
+mod symbols;
 
 use std::env;
 use std::io::{self, BufRead, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::ExitCode;
 use std::time::Duration;
+
+use breakpoints::Breakpoints;
+use memory::Memory;
+use symbols::{Symbols, Writes};
 
 /// The name of the environment variable that selects failure cases.
 const BEHAVIOUR: &str = "FAKE_GDB";
@@ -38,8 +57,15 @@ const FRAME: &str = r#"frame={addr="0x08000100",func="main",args=[],file="main.c
 /// The time limit of the connection to the target.
 const CONNECT_LIMIT: Duration = Duration::from_secs(5);
 
+/// The refusal of a command that needs a halted target (observed with GDB 17.1).
+const RUNNING: &str = "Cannot execute this command while the target is running.\nUse the \"interrupt\" command to stop the target\nand then try again.";
+
 /// The state of the fake target and of the fake GDB.
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one independent setting of GDB or state of the target"
+)]
 struct Fake {
     /// The connection to the target. `None` before `-target-select` and after the
     /// detach.
@@ -50,6 +76,16 @@ struct Fake {
     running: bool,
     /// `-gdb-version` reports GDB 8.3.
     old: bool,
+    /// `-gdb-set may-write-memory off` was sent last.
+    no_memory_writes: bool,
+    /// `-gdb-set may-write-registers off` was sent last.
+    no_register_writes: bool,
+    /// The memory of the target.
+    memory: Memory,
+    /// The breakpoints.
+    breakpoints: Breakpoints,
+    /// The variable objects.
+    symbols: Symbols,
 }
 
 /// Plays GDB until `-gdb-exit` or the end of the input.
@@ -106,6 +142,42 @@ fn run(fake: &mut Fake) -> io::Result<()> {
     Ok(())
 }
 
+/// Splits the arguments of a command into words. A word in double quotes is a C string,
+/// as GDB reads it: the quotes go, and `\\` and `\"` become `\` and `"`.
+fn words(rest: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut characters = rest.chars().peekable();
+
+    while let Some(&first) = characters.peek() {
+        if first.is_whitespace() {
+            characters.next();
+            continue;
+        }
+
+        let mut word = String::new();
+
+        if first == '"' {
+            characters.next();
+
+            while let Some(character) = characters.next() {
+                match character {
+                    '"' => break,
+                    '\\' => word.extend(characters.next()),
+                    other => word.push(other),
+                }
+            }
+        } else {
+            while let Some(character) = characters.next_if(|character| !character.is_whitespace()) {
+                word.push(character);
+            }
+        }
+
+        words.push(word);
+    }
+
+    words
+}
+
 /// Splits a command line into the token, the command and the rest.
 fn split(line: &str) -> (&str, &str, &str) {
     let start = line
@@ -117,9 +189,11 @@ fn split(line: &str) -> (&str, &str, &str) {
     (token, command, rest)
 }
 
-/// Escapes `\` and `"` for a C string.
+/// Escapes `\`, `"` and line ends for a C string.
 fn escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('"', "\\\"")
+    text.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
 }
 
 impl Fake {
@@ -127,10 +201,7 @@ impl Fake {
     fn answer(&mut self, token: &str, command: &str, rest: &str) -> Vec<String> {
         match command {
             "-gdb-version" => vec![self.version(), format!("{token}^done")],
-            "-gdb-set" => {
-                self.async_mode |= rest == "mi-async on";
-                vec![format!("{token}^done")]
-            }
+            "-gdb-set" => vec![self.set(token, rest)],
             "-file-exec-and-symbols" | "-interpreter-exec" => vec![format!("{token}^done")],
             "-gdb-exit" => vec![format!("{token}^exit")],
             "-target-select" => self.connect(token, rest),
@@ -151,8 +222,103 @@ impl Fake {
             }
             "-exec-finish" => self.step(token, "function-finished"),
             "-target-detach" => self.detach(token),
-            _ => vec![error(token, &format!("Undefined MI command: {command}"))],
+            "-data-read-memory-bytes" | "-data-write-memory-bytes" | "-data-disassemble" => {
+                vec![self.memory_command(token, command, rest)]
+            }
+            "-break-insert" | "-break-delete" if self.running => vec![error(token, RUNNING)],
+            "-break-insert" => vec![self.breakpoints.insert(token, &words(rest))],
+            "-break-delete" => vec![self.breakpoints.delete(token, &words(rest))],
+            _ => self.symbol_command(token, command, rest),
         }
+    }
+
+    /// Answers the commands of locals, variable objects, registers and expressions.
+    fn symbol_command(&mut self, token: &str, command: &str, rest: &str) -> Vec<String> {
+        let words = words(rest);
+        let writes = Writes {
+            memory: !self.no_memory_writes,
+            registers: !self.no_register_writes,
+        };
+
+        let record = match command {
+            "-stack-list-variables" => Symbols::locals(token, &words, self.running),
+            "-var-create" => self.symbols.create(token, &words, writes),
+            "-var-list-children" => self.symbols.children(token, &words),
+            "-var-assign" => self.symbols.assign(token, &words, writes),
+            "-var-delete" => self.symbols.delete(token, &words),
+            "-data-evaluate-expression" if self.running => error(token, RUNNING),
+            "-data-evaluate-expression" => Symbols::evaluate(token, &words, writes),
+            "-data-list-register-names" => Symbols::register_names(token),
+            "-data-list-register-values" => Symbols::register_values(token, self.running),
+            _ => error(token, &format!("Undefined MI command: {command}")),
+        };
+
+        vec![record]
+    }
+
+    /// Answers `-gdb-set` for the settings that `ocdctl dap` changes.
+    fn set(&mut self, token: &str, rest: &str) -> String {
+        match rest {
+            "mi-async on" => self.async_mode = true,
+            "may-write-memory off" => self.no_memory_writes = true,
+            "may-write-memory on" => self.no_memory_writes = false,
+            "may-write-registers off" => self.no_register_writes = true,
+            "may-write-registers on" => self.no_register_writes = false,
+            _ => {}
+        }
+
+        format!("{token}^done")
+    }
+
+    /// Answers a memory command. GDB refuses each of them while the target runs, and the
+    /// disassembly then reports the start address as not readable (observed with GDB 17.1).
+    fn memory_command(&mut self, token: &str, command: &str, rest: &str) -> String {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+
+        match (command, words.as_slice()) {
+            ("-data-disassemble", ["-s", start, "-e", end, "--", "5"]) => {
+                match (memory::number(start), memory::number(end)) {
+                    (Some(start), _) if self.running => error(
+                        token,
+                        &format!("Cannot access memory at address {start:#x}"),
+                    ),
+                    (Some(start), Some(end)) => Memory::disassemble(token, start, end),
+                    _ => error(token, "fake-gdb: bad -data-disassemble arguments"),
+                }
+            }
+            _ if self.running => error(token, RUNNING),
+            ("-data-read-memory-bytes", [address, count]) => {
+                match (memory::number(address), count.parse()) {
+                    (Some(address), Ok(count)) => self.memory.read(token, address, count),
+                    _ => error(token, "fake-gdb: bad -data-read-memory-bytes arguments"),
+                }
+            }
+            ("-data-write-memory-bytes", [address, contents]) => {
+                self.write_memory(token, address, contents)
+            }
+            _ => error(token, &format!("fake-gdb: bad arguments for {command}")),
+        }
+    }
+
+    /// Answers `-data-write-memory-bytes`. The text of the refusal is the one of GDB 17.1
+    /// for a write in an expression (observed).
+    fn write_memory(&mut self, token: &str, address: &str, contents: &str) -> String {
+        let (Some(address), Some(bytes)) = (memory::number(address), memory::unhex(contents))
+        else {
+            return error(token, "fake-gdb: bad -data-write-memory-bytes arguments");
+        };
+
+        if self.no_memory_writes {
+            return error(
+                token,
+                &format!(
+                    "Writing to memory is not allowed (addr {address:#x}, len {})",
+                    bytes.len()
+                ),
+            );
+        }
+
+        self.memory.write(token, address, &bytes)
     }
 
     /// Returns the console record of `-gdb-version`.
@@ -211,12 +377,34 @@ impl Fake {
             return vec![refused];
         }
 
-        self.running = true;
-
-        vec![
+        let mut records = vec![
             format!("{token}^running"),
             r#"*running,thread-id="all""#.to_owned(),
-        ]
+        ];
+
+        if self.breakpoints.locations() > breakpoints::HARDWARE_BREAKPOINTS
+            && self.breakpoints.at_pc()
+        {
+            records.extend(stepped_over_and_refused());
+            return records;
+        }
+
+        if self.breakpoints.locations() > breakpoints::HARDWARE_BREAKPOINTS {
+            records.push(
+                r#"&"Cannot insert hardware breakpoint 5:Remote failure reply: 0E.\n""#.to_owned(),
+            );
+            records.push(error(token, "Command aborted."));
+            return records;
+        }
+
+        match self.breakpoints.first() {
+            Some(number) => records.push(format!(
+                r#"*stopped,reason="breakpoint-hit",disp="keep",bkptno="{number}",{FRAME},thread-id="1",stopped-threads="all""#
+            )),
+            None => self.running = true,
+        }
+
+        records
     }
 
     /// Halts the target.
@@ -283,6 +471,17 @@ impl Fake {
             )
         })
     }
+}
+
+/// Returns the records after `^running` when GDB steps over a breakpoint at the program
+/// counter and then cannot insert the breakpoints: no `^error`, but a stop without reason
+/// at the next instruction (observed with GDB 17.1 and OpenOCD 0.12.0 on a SAMD21).
+fn stepped_over_and_refused() -> Vec<String> {
+    vec![
+        r#"@"[fake.cpu] Can not find free FPB Comparator!\n""#.to_owned(),
+        r#"&"Cannot insert hardware breakpoint 3:Remote failure reply: 0E.\n""#.to_owned(),
+        r#"*stopped,frame={addr="0x08000102",func="main",args=[],file="main.c",fullname="/src/main.c",line="11",arch="armv7e-m"},thread-id="1",stopped-threads="all""#.to_owned(),
+    ]
 }
 
 /// Reports if the arguments of `-stack-list-frames` start after the two frames of the

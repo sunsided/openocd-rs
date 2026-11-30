@@ -4,9 +4,10 @@
 //! the debug adapter does not know, for example `type`, `request` and `name`, are ignored.
 //! The README of `openocd-cli` has the schema.
 
+use std::num::NonZeroU16;
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
 
 use crate::cli::Step;
@@ -30,6 +31,10 @@ pub struct Launch {
     /// Write the program to flash before GDB connects.
     #[serde(default)]
     pub flash: bool,
+
+    /// The RTT channels to show as output.
+    #[serde(default)]
+    pub rtt: Option<Rtt>,
 }
 
 /// The arguments of `attach`.
@@ -42,6 +47,106 @@ pub struct Attach {
 
     /// The ELF file of the program. GDB reads its symbols.
     pub program: Option<PathBuf>,
+
+    /// The address of the Tcl port of the OpenOCD instance, as `host:port`. RTT needs it.
+    #[serde(default)]
+    pub tcl_address: Option<String>,
+
+    /// The RTT channels to show as output. Needs `tclAddress`.
+    #[serde(default)]
+    pub rtt: Option<Rtt>,
+}
+
+/// The RTT setup of a debug run: where OpenOCD searches the control block, and which
+/// up-channels go to the DAP client.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rtt {
+    /// The start of the search range: a number, or a text with `0x` and hexadecimal
+    /// digits.
+    #[serde(deserialize_with = "address")]
+    pub address: u64,
+
+    /// The size of the search range in bytes.
+    pub size: u32,
+
+    /// The ID of the control block. The default is `SEGGER RTT`.
+    #[serde(default = "default_rtt_id")]
+    pub id: String,
+
+    /// The up-channels. The default is channel 0 as `stdout`.
+    #[serde(default = "default_rtt_channels")]
+    pub channels: Vec<RttChannel>,
+}
+
+/// One RTT up-channel that goes to the DAP client.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RttChannel {
+    /// The channel number.
+    pub channel: u32,
+
+    /// The TCP port of the RTT server of OpenOCD for this channel. `None` selects a free
+    /// port of this computer.
+    #[serde(default)]
+    pub port: Option<NonZeroU16>,
+
+    /// The category of the DAP `output` events. The default is `stdout`.
+    #[serde(default = "default_category")]
+    pub category: String,
+}
+
+/// Returns `SEGGER RTT`, the ID of the control block of SEGGER RTT.
+fn default_rtt_id() -> String {
+    "SEGGER RTT".to_owned()
+}
+
+/// Returns channel 0 as `stdout`.
+fn default_rtt_channels() -> Vec<RttChannel> {
+    vec![RttChannel {
+        channel: 0,
+        port: None,
+        category: default_category(),
+    }]
+}
+
+/// Returns `stdout`.
+fn default_category() -> String {
+    "stdout".to_owned()
+}
+
+/// A number in a debug configuration: JSON has no hexadecimal numbers.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Number {
+    /// A JSON number.
+    Number(u64),
+    /// A text with `0x` and hexadecimal digits, or decimal digits.
+    Text(String),
+}
+
+/// Reads an address as a number or as a text.
+///
+/// # Errors
+///
+/// The error of the deserializer for another type or a text that is not a number.
+fn address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    match Number::deserialize(deserializer)? {
+        Number::Number(number) => Ok(number),
+        Number::Text(text) => parse_number(&text)
+            .ok_or_else(|| de::Error::custom(format!("not an address: {text:?}"))),
+    }
+}
+
+/// Reads `0x` and hexadecimal digits, or decimal digits.
+#[must_use]
+pub fn parse_number(text: &str) -> Option<u64> {
+    let text = text.trim();
+
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(digits) => u64::from_str_radix(digits, 16).ok(),
+        None => text.parse().ok(),
+    }
 }
 
 /// Returns [`DEFAULT_GDB_ADDRESS`].
@@ -160,6 +265,39 @@ mod tests {
 
             assert_eq!(failure.kind, Kind::Usage, "{words:?}");
         }
+    }
+
+    /// The RTT setup takes hexadecimal texts and numbers, and has defaults.
+    #[test]
+    fn rtt_is_read() {
+        let attach: Attach = read(&json!({
+            "tclAddress": "127.0.0.1:6666",
+            "rtt": { "address": "0x20000000", "size": 1024,
+                     "channels": [{ "channel": 1, "port": 9090, "category": "rtt1" }] },
+        }))
+        .unwrap();
+        let launch: Launch = read(&json!({
+            "openocdArgs": ["-c", "init"],
+            "rtt": { "address": 536_870_912, "size": 16 },
+        }))
+        .unwrap();
+        let wrong = read::<Launch>(&json!({ "rtt": { "address": "ram", "size": 1 } }));
+
+        let rtt = attach.rtt.unwrap();
+        assert_eq!(rtt.address, 0x2000_0000);
+        assert_eq!(rtt.id, "SEGGER RTT");
+        assert_eq!(rtt.channels[0].port.map(NonZeroU16::get), Some(9090));
+        assert_eq!(attach.tcl_address.as_deref(), Some("127.0.0.1:6666"));
+        let rtt = launch.rtt.unwrap();
+        assert_eq!(rtt.address, 0x2000_0000);
+        assert_eq!(rtt.channels, default_rtt_channels());
+        assert!(
+            wrong.unwrap_err().message.contains("not an address"),
+            "the address error is absent"
+        );
+        assert_eq!(parse_number("0X1f"), Some(31));
+        assert_eq!(parse_number(" 42 "), Some(42));
+        assert_eq!(parse_number("0x"), None);
     }
 
     /// The configurations take the fields of a DAP client and ignore the others.

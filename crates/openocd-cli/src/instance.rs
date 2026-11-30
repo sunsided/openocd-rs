@@ -213,6 +213,13 @@ impl Instance {
         future::or(attempt, expiry).await
     }
 
+    /// Returns the address of the Tcl port, as `host:port`.
+    #[cfg(feature = "dap")]
+    #[must_use]
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
     /// Returns the host part of the address of the Tcl port.
     #[must_use]
     pub fn host(&self) -> &str {

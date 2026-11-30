@@ -15,13 +15,13 @@
 //! know that the target changed, thus the debug adapter then flushes the register cache
 //! of GDB and reports a stop with the reason `entry`.
 //!
-//! `stackTrace` gives only the frames of `-stack-list-frames`, so that a DAP client can
-//! show the stop location. Scopes and variables are for a later change.
+//! `stackTrace` gives the frames of `-stack-list-frames`. A stop at a breakpoint gives
+//! `hitBreakpointIds` with the GDB breakpoint number, which is the DAP breakpoint id.
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{DebugAdapter, Link};
+use super::{DebugAdapter, LineBase, Link, report};
 use crate::dap::config;
 use crate::dap::mi::{self, Tuple};
 use crate::failure::{Failure, Kind};
@@ -92,9 +92,9 @@ struct Frame {
     /// The source file, when GDB knows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<Source>,
-    /// The line, starting at 1. 0 when the frame has no source.
+    /// The line in the base of the DAP client. 0 when the frame has no source.
     line: i64,
-    /// The column. GDB gives none: 1 with a source, else 0.
+    /// The column. GDB gives none: the first column with a source, else 0.
     column: i64,
     /// The address of the program counter, as GDB writes it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -188,7 +188,7 @@ impl DebugAdapter<'_> {
     /// # Errors
     ///
     /// The [`Failure`] of the command.
-    async fn run_command(&mut self, command: &str) -> Result<(), Failure> {
+    pub(super) async fn run_command(&mut self, command: &str) -> Result<(), Failure> {
         self.target.expect_running = true;
         let result = self.execute(command).await;
 
@@ -197,6 +197,8 @@ impl DebugAdapter<'_> {
         match result {
             Ok(_) => {
                 self.target.link = Link::Running;
+                self.target.run_token = Some(self.last_token);
+                self.variables.invalidate();
                 Ok(())
             }
             Err(failure) => {
@@ -222,6 +224,7 @@ impl DebugAdapter<'_> {
 
         self.console("monitor reset halt").await?;
         self.flush_registers().await?;
+        self.variables.invalidate();
 
         let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
         self.defer("stopped", stopped_body("entry", thread, true));
@@ -286,7 +289,7 @@ impl DebugAdapter<'_> {
             .await;
 
         match results {
-            Ok(results) => Ok(json!({ "stackFrames": frames(&results, thread) })),
+            Ok(results) => Ok(json!({ "stackFrames": frames(&results, thread, self.lines) })),
             Err(failure) if failure.message.contains(NO_MORE_FRAMES) => {
                 Ok(json!({ "stackFrames": [] }))
             }
@@ -299,7 +302,7 @@ impl DebugAdapter<'_> {
     /// # Errors
     ///
     /// A usage [`Failure`] before `launch` or `attach`.
-    fn require_connection(&self) -> Result<(), Failure> {
+    pub(super) fn require_connection(&self) -> Result<(), Failure> {
         if self.target.connected() {
             Ok(())
         } else {
@@ -310,6 +313,25 @@ impl DebugAdapter<'_> {
         }
     }
 
+    /// Checks that GDB is connected to a halted target. GDB refuses the commands of
+    /// memory, registers and variables while the target runs (observed with GDB 17.1).
+    ///
+    /// # Errors
+    ///
+    /// A usage [`Failure`] before `launch` or `attach`, or while the target runs.
+    pub(super) fn require_halted(&self) -> Result<(), Failure> {
+        self.require_connection()?;
+
+        if self.target.running() {
+            return Err(Failure::new(
+                Kind::Usage,
+                "the target runs: send pause first",
+            ));
+        }
+
+        Ok(())
+    }
+
     /// Handles `*running`: the target runs. Sends `continued` when no request caused it.
     ///
     /// # Errors
@@ -317,6 +339,7 @@ impl DebugAdapter<'_> {
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_running(&mut self) -> Result<(), Failure> {
         self.target.link = Link::Running;
+        self.variables.invalidate();
 
         if std::mem::take(&mut self.target.expect_running) || !self.target.configured {
             return Ok(());
@@ -336,6 +359,7 @@ impl DebugAdapter<'_> {
     ///
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_stopped(&mut self, results: &Tuple) -> Result<(), Failure> {
+        let after_run = self.target.run_token.take().is_some();
         self.target.halted();
 
         if let Some(thread) = results.text("thread-id").and_then(|id| id.parse().ok()) {
@@ -346,12 +370,30 @@ impl DebugAdapter<'_> {
             return Ok(());
         }
 
+        if self.target.quiet && results.text("signal-name") == Some("SIGINT") {
+            self.target.own_stop = true;
+            return Ok(());
+        }
+
         match stop_reason(results) {
+            // GDB stops without a reason when it cannot insert a breakpoint after it
+            // stepped over the breakpoint at the program counter (observed with GDB 17.1
+            // on a SAMD21). Only the connection gives a stop without reason otherwise.
+            Stop::Halted(_) if after_run && results.text("reason").is_none() => {
+                self.refused_stop("GDB stopped the target without a reason.")
+            }
             Stop::Halted(reason) => {
                 let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
                 let all = results.text("stopped-threads") == Some("all");
+                let mut body = stopped_body(&reason, thread, all);
 
-                self.event("stopped", stopped_body(&reason, thread, all))
+                if let (Some(number), Some(fields)) =
+                    (breakpoint_number(results), body.as_object_mut())
+                {
+                    fields.insert("hitBreakpointIds".to_owned(), json!([number]));
+                }
+
+                self.event("stopped", body)
             }
             Stop::Exited(code) => {
                 self.target.link = Link::Disconnected;
@@ -359,6 +401,52 @@ impl DebugAdapter<'_> {
                 self.event("terminated", Value::Null)
             }
         }
+    }
+
+    /// Handles a second result record `^error` of a command that let the target run.
+    ///
+    /// GDB first reports `^running`, then inserts the breakpoints. When an insert fails,
+    /// for example with more breakpoints than the target has hardware breakpoints, GDB
+    /// reports `^error` with the same token and the target stays halted (observed with
+    /// GDB 17.1 on a SAMD21). The DAP client then gets a `stopped` event.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    pub(super) fn run_refused(&mut self, results: &Tuple) -> Result<(), Failure> {
+        let message = results.text("msg").unwrap_or("GDB reported an error");
+        self.target.run_token = None;
+        self.target.halted();
+        report(&format!("the target did not run: {message}"));
+
+        if !self.target.configured {
+            return Ok(());
+        }
+
+        self.refused_stop(message)
+    }
+
+    /// Sends the `output` and the `stopped` event for a command that did not let the
+    /// target run as asked. `message` is the reason of GDB.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    fn refused_stop(&mut self, message: &str) -> Result<(), Failure> {
+        let text = format!(
+            "The target did not run: {message} The GDB log on the standard error has the reason, for example a failed insert of a hardware breakpoint.\n"
+        );
+        self.event("output", json!({ "category": "important", "output": text }))?;
+
+        let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
+        let mut body = stopped_body("exception", thread, true);
+
+        if let Some(fields) = body.as_object_mut() {
+            fields.insert("description".to_owned(), json!("The target did not run"));
+            fields.insert("text".to_owned(), json!(message));
+        }
+
+        self.event("stopped", body)
     }
 
     /// Returns the `stopped` event for `configurationDone` when the target is halted.
@@ -403,13 +491,37 @@ pub fn stop_reason(results: &Tuple) -> Stop {
     Stop::Halted(reason.to_owned())
 }
 
+/// Returns the GDB number of the breakpoint of a `breakpoint-hit` stop.
+fn breakpoint_number(results: &Tuple) -> Option<u64> {
+    if results.text("reason") != Some("breakpoint-hit") {
+        return None;
+    }
+
+    results.text("bkptno")?.parse().ok()
+}
+
+/// Returns the thread and the frame level of the DAP frame id `id`: the inverse of the
+/// id in [`frame`]. Returns `None` for a negative id.
+#[must_use]
+pub fn frame_location(id: i64) -> Option<(i64, i64)> {
+    if id < 0 {
+        return None;
+    }
+
+    Some((
+        id.checked_div(FRAMES_PER_THREAD)?,
+        id.checked_rem(FRAMES_PER_THREAD)?,
+    ))
+}
+
 /// Reads an exit code. GDB writes it in octal.
 fn octal(text: &str) -> Option<i64> {
     i64::from_str_radix(text, 8).ok()
 }
 
-/// Converts the result of `-stack-list-frames` into DAP frames of `thread`.
-fn frames(results: &Tuple, thread: i64) -> Vec<Frame> {
+/// Converts the result of `-stack-list-frames` into DAP frames of `thread`, with the
+/// lines and columns in the base `lines`.
+fn frames(results: &Tuple, thread: i64, lines: LineBase) -> Vec<Frame> {
     let stack = results
         .get("stack")
         .and_then(mi::Value::as_list)
@@ -418,13 +530,13 @@ fn frames(results: &Tuple, thread: i64) -> Vec<Frame> {
     stack
         .iter()
         .filter_map(mi::Value::as_tuple)
-        .filter_map(|frame| self::frame(frame, thread))
+        .filter_map(|frame| self::frame(frame, thread, lines))
         .collect()
 }
 
 /// Converts one GDB frame. Returns `None` when its level is not a number or its id does
 /// not fit.
-fn frame(frame: &Tuple, thread: i64) -> Option<Frame> {
+fn frame(frame: &Tuple, thread: i64, lines: LineBase) -> Option<Frame> {
     let level: i64 = frame.text("level")?.parse().ok()?;
     let id = thread.checked_mul(FRAMES_PER_THREAD)?.checked_add(level)?;
     let source = frame.text("fullname").map(|path| Source {
@@ -435,12 +547,17 @@ fn frame(frame: &Tuple, thread: i64) -> Option<Frame> {
         .text("line")
         .and_then(|line| line.parse().ok())
         .filter(|_| source.is_some())
-        .unwrap_or(0);
+        .map_or(0, |line| lines.line_out(line));
+    let column = if source.is_some() {
+        lines.column_out(1)
+    } else {
+        0
+    };
 
     Some(Frame {
         id,
         name: frame.text("func").unwrap_or("??").to_owned(),
-        column: i64::from(source.is_some()),
+        column,
         source,
         line,
         instruction_pointer_reference: frame.text("addr").map(ToOwned::to_owned),
@@ -507,7 +624,8 @@ mod tests {
             r#"4^done,stack=[frame={level="0",addr="0x08000100",func="main",file="main.c",fullname="/src/main.c",line="10"},frame={level="1",addr="0x08000080"},frame={level="x"}]"#,
         );
 
-        let frames = frames(&stack, 2);
+        let frames = frames(&stack, 2, LineBase::default());
+        let from_zero = frames_json(&stack, LineBase::new(false, false));
         let json = serde_json::to_value(&frames).unwrap();
 
         assert_eq!(frames.len(), 2);
@@ -522,5 +640,15 @@ mod tests {
             json!({ "id": 2_000_001, "name": "??", "line": 0, "column": 0,
                     "instructionPointerReference": "0x08000080" })
         );
+        assert_eq!(
+            (from_zero[0]["line"].clone(), from_zero[0]["column"].clone()),
+            (json!(9), json!(0))
+        );
+        assert_eq!(from_zero[1]["line"], 0);
+    }
+
+    /// Returns the JSON of the frames of `stack` for thread 2 in the base `lines`.
+    fn frames_json(stack: &Tuple, lines: LineBase) -> Value {
+        serde_json::to_value(frames(stack, 2, lines)).unwrap()
     }
 }
