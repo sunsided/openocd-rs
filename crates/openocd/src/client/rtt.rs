@@ -404,13 +404,7 @@ mod tests {
     /// The instance that was observed has the server but not the target commands.
     #[test]
     fn observed_instance_has_only_the_server() {
-        let mut client = scripted(
-            None,
-            &[
-                "0 read_memory write_memory get_reg set_reg {} {{rtt server start}} {} {}",
-                "0 ",
-            ],
-        );
+        let mut client = scripted(None, &["0 1 1 1 1 0 1 0 0", "0 "]);
 
         assert!(matches!(
             block_on(client.rtt_start()),

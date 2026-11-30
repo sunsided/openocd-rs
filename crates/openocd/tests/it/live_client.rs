@@ -49,6 +49,17 @@ fn capabilities_probe() {
         // Without a target, OpenOCD does not register the target commands.
         assert!(!first.read_memory, "{first:?}");
         assert!(!first.get_reg, "{first:?}");
+        // Each variant has the RTT server. Its name has spaces, which jimtcl 0.84 hides
+        // from `info commands`.
+        assert!(first.rtt_server, "{first:?}");
+
+        if first.services {
+            let services = client.services().await.unwrap();
+            assert!(
+                services.iter().any(|service| service.name == "tcl"),
+                "{services:?}"
+            );
+        }
     });
 }
 

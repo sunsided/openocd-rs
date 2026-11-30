@@ -428,14 +428,7 @@ mod tests {
     /// The probe runs one time before the first memory request.
     #[test]
     fn read_probes_first() {
-        let mut client = scripted(
-            None,
-            &[
-                "0 read_memory write_memory {} {} {} {} {} {}",
-                "0 0x1",
-                "0 0x2",
-            ],
-        );
+        let mut client = scripted(None, &["0 1 1 0 0 0 0 0 0", "0 0x1", "0 0x2"]);
 
         assert_eq!(
             block_on(client.read_memory(0, Width::Bits8, 1)).unwrap(),

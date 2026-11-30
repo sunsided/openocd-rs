@@ -19,14 +19,13 @@ const WRAP_START: &str = "set ::openocd_rs_rc [catch \"";
 const WRAP_END: &str = "\" ::openocd_rs_out]; ";
 
 /// The start of the capability probe of the typed client.
-const PROBE_START: &str = "list [info commands";
+pub const PROBE_START: &str = "list [exists -command";
 
 /// The probe reply of an OpenOCD instance that has each probed command.
-const ALL_CAPABILITIES: &str = "read_memory write_memory get_reg set_reg {rtt setup} \
-                                {rtt server start} {flash write_image} services";
+const ALL_CAPABILITIES: &str = "1 1 1 1 1 1 1 1";
 
 /// The probe reply of an OpenOCD instance that has no probed command.
-pub const NO_CAPABILITIES: &str = "{} {} {} {} {} {} {} {}";
+pub const NO_CAPABILITIES: &str = "0 0 0 0 0 0 0 0";
 
 /// What the server does with one command.
 #[derive(Debug, Clone)]
