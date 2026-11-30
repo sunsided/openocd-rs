@@ -79,7 +79,18 @@ pub fn finish(command: &mut Command) -> Run {
 /// workspace. A run with `--workspace` builds the stand-in, because the tests of
 /// `fake-openocd` need it.
 pub fn fake_openocd() -> PathBuf {
-    let name = format!("fake-openocd{}", env::consts::EXE_SUFFIX);
+    helper("fake-openocd")
+}
+
+/// Returns the path of the stand-in for GDB, the second binary of `fake-openocd`.
+pub fn fake_gdb() -> PathBuf {
+    helper("fake-gdb")
+}
+
+/// Returns the path of the helper binary `name` of the package `fake-openocd`, next to
+/// the `ocdctl` binary.
+fn helper(name: &str) -> PathBuf {
+    let name = format!("{name}{}", env::consts::EXE_SUFFIX);
     let path = Path::new(OCDCTL).with_file_name(name);
 
     assert!(

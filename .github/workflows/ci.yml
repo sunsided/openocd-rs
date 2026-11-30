@@ -266,11 +266,14 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install OpenOCD
+      # GDB for the version check of `ocdctl dap`. The dummy adapter opens no GDB port,
+      # thus the test does not connect GDB to a target.
+      - name: Install OpenOCD and GDB
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends openocd
+          sudo apt-get install --yes --no-install-recommends openocd gdb-multiarch
           openocd --version
+          gdb-multiarch --version
       # The dummy adapter needs no hardware. Its scan chain logs errors, but the Tcl port opens.
       - name: Start OpenOCD
         shell: bash

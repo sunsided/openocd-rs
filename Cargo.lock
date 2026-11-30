@@ -943,6 +943,7 @@ dependencies = [
  "clap_complete",
  "futures-lite",
  "openocd",
+ "proptest",
  "rmcp",
  "serde",
  "serde_json",

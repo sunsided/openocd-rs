@@ -11,7 +11,7 @@ use ::async_net::TcpStream;
 use async_io::Timer;
 use futures_lite::future;
 use openocd::client::Client;
-use openocd::process::{Builder, LogLine, LogLines, OpenOcd, Session};
+use openocd::process::{Builder, LogLine, LogLines, OpenOcd, Port, Session};
 use openocd::tcl::{self, Notifications, async_net};
 
 use crate::cli::{Plan, Step};
@@ -31,6 +31,9 @@ pub struct Setup<'a> {
 
     /// The time limit for the start of OpenOCD and for each connection.
     pub limit: Duration,
+
+    /// The port setting of the GDB interface. Only `ocdctl dap` opens it.
+    pub gdb: Port,
 }
 
 /// The OpenOCD instance that the commands of one run talk to.
@@ -101,6 +104,49 @@ impl Instance {
         let skip = lines.len().saturating_sub(count);
 
         lines.iter().skip(skip).map(ToString::to_string).collect()
+    }
+
+    /// Waits until the session reports its GDB port, at most the time limit, and returns
+    /// the port.
+    ///
+    /// OpenOCD opens the GDB port only when a target exists, and possibly after the
+    /// session is ready. With more than one target, the port is the one that OpenOCD
+    /// reported last.
+    ///
+    /// # Errors
+    ///
+    /// A connect [`Failure`] when the instance is attached, or when no GDB port is open
+    /// after the time limit.
+    #[cfg(feature = "dap")]
+    pub async fn wait_gdb_port(&self) -> Result<u16, Failure> {
+        let Some(session) = &self.session else {
+            return Err(Failure::new(
+                Kind::Connect,
+                "an attached OpenOCD has no known GDB port",
+            ));
+        };
+
+        let poll = async {
+            loop {
+                if let Some(port) = session.gdb_port() {
+                    return Ok(port);
+                }
+
+                Timer::after(Duration::from_millis(20)).await;
+            }
+        };
+        let expiry = async {
+            Timer::after(self.limit).await;
+            Err(Failure::new(
+                Kind::Connect,
+                format!(
+                    "OpenOCD opened no GDB port after {:?}; the config scripts must create a target",
+                    self.limit
+                ),
+            ))
+        };
+
+        future::or(poll, expiry).await
     }
 
     /// Opens a command connection and makes a typed client for it.
@@ -228,7 +274,9 @@ impl Instance {
 
 /// Builds the description of the session for `steps`.
 fn builder(steps: &[Step], setup: &Setup<'_>) -> Builder {
-    let mut builder = OpenOcd::builder().ready_timeout(setup.limit);
+    let mut builder = OpenOcd::builder()
+        .ready_timeout(setup.limit)
+        .gdb_port(setup.gdb);
 
     if let Some(binary) = setup.binary {
         builder = builder.binary(binary);
@@ -337,6 +385,7 @@ mod tests {
             binary: Some(&binary),
             search: &search,
             limit: Duration::from_secs(1),
+            gdb: Port::Any,
         };
         let steps = [
             Step::Command("adapter driver dummy".to_owned()),
@@ -348,6 +397,7 @@ mod tests {
         let file = text.find("board.cfg").unwrap();
 
         assert!(text.contains("my-openocd"), "{text}");
+        assert!(text.contains("Any"), "{text}");
         assert!(text.contains("scripts"), "{text}");
         assert!(command < file, "{text}");
     }

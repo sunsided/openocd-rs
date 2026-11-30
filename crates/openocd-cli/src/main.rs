@@ -10,6 +10,7 @@
 //! - [`failure`] has the failure type and the exit codes.
 //! - [`interrupt`] handles Ctrl-C.
 //! - `mcp` has the MCP server of `ocdctl mcp`, with the feature `mcp`.
+//! - `dap` has the debug adapter of `ocdctl dap`, with the feature `dap`.
 //!
 //! # End of the process
 //!
@@ -22,6 +23,8 @@
 
 mod cli;
 mod commands;
+#[cfg(feature = "dap")]
+mod dap;
 mod failure;
 mod instance;
 mod interrupt;
@@ -33,6 +36,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::{ArgMatches, CommandFactory, FromArgMatches};
+use openocd::process::Port;
 
 use crate::cli::{Cli, Command, Offline, Online, Options, Plan};
 use crate::failure::{Failure, Kind};
@@ -95,6 +99,12 @@ fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> 
                 output,
             )))
         }
+        #[cfg(feature = "dap")]
+        Command::Dap(arguments) => {
+            dap_plan(&cli.options)?;
+
+            async_io::block_on(Box::pin(dap::serve(&cli.options, arguments)))
+        }
         #[cfg(feature = "mcp")]
         Command::Mcp(arguments) => {
             let plan = Plan::new(matches, cli.options.attach.as_deref())?;
@@ -109,12 +119,33 @@ fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> 
     }
 }
 
+/// Checks that the command line has no session options for `dap`.
+///
+/// The debug adapter gets the OpenOCD instance from the DAP requests `launch` and
+/// `attach`, not from `-f`, `-c` and `--attach`. `-s` and `--openocd` apply to `launch`.
+///
+/// # Errors
+///
+/// A usage [`Failure`] when `-f`, `-c` or `--attach` is given.
+#[cfg(feature = "dap")]
+fn dap_plan(options: &Options) -> Result<(), Failure> {
+    if options.files.is_empty() && options.commands.is_empty() && options.attach.is_none() {
+        return Ok(());
+    }
+
+    Err(Failure::new(
+        Kind::Usage,
+        "dap takes -f, -c and the GDB address from the DAP requests launch and attach",
+    ))
+}
+
 /// Returns what a session needs besides its steps, from the options of the command line.
 fn setup(options: &Options) -> Setup<'_> {
     Setup {
         binary: options.openocd.as_ref(),
         search: &options.search,
         limit: options.timeout.unwrap_or(commands::DEFAULT_LIMIT),
+        gdb: Port::Disabled,
     }
 }
 

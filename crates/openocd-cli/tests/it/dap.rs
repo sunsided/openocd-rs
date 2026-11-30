@@ -1,0 +1,488 @@
+//! `ocdctl dap`: the debug adapter as a child process with piped standard streams.
+//!
+//! The tests use the stand-in `fake-gdb` with `--gdb`, also where a real GDB is on
+//! `PATH`. The launch tests use `fake-openocd` as OpenOCD. Each byte of the standard
+//! output must be a DAP message: the reader fails a test on each other byte.
+//!
+//! The test client sends the requests in the sequence of VS Code: `initialize`, then
+//! `launch` or `attach`, then the configuration after the `initialized` event, then
+//! `configurationDone`.
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpListener};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::tool::{PATIENCE, accepts, command, fake_gdb, wait_until, with_fake};
+
+/// A running `ocdctl dap` process.
+pub struct Dap {
+    /// The process.
+    child: Child,
+    /// The standard input. `None` after [`Dap::close_input`].
+    stdin: Option<ChildStdin>,
+    /// The messages of the standard output, from a reader thread.
+    messages: Receiver<Value>,
+    /// The events that arrived before the response of a request.
+    events: VecDeque<Value>,
+    /// The text of the standard error, from a reader thread.
+    stderr: Arc<Mutex<String>>,
+    /// The sequence number of the next request.
+    next_seq: u64,
+}
+
+impl Dap {
+    /// Starts `command` with piped standard streams.
+    pub fn start(command: &mut Command) -> Self {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let (sender, messages) = mpsc::channel();
+        thread::spawn(move || read_messages(stdout, &sender));
+
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let shared = Arc::clone(&stderr);
+        let mut pipe = child.stderr.take().unwrap();
+        thread::spawn(move || {
+            let mut buffer = [0_u8; 1024];
+            while let Ok(count @ 1..) = pipe.read(&mut buffer) {
+                shared
+                    .lock()
+                    .unwrap()
+                    .push_str(&String::from_utf8_lossy(&buffer[..count]));
+            }
+        });
+
+        Self {
+            stdin: child.stdin.take(),
+            child,
+            messages,
+            events: VecDeque::new(),
+            stderr,
+            next_seq: 1,
+        }
+    }
+
+    /// Starts `ocdctl dap` with the stand-in GDB and the environment `environment`.
+    pub fn fake(environment: &[(&str, &str)]) -> Self {
+        let mut command = command();
+        command.arg("dap").arg("--gdb").arg(fake_gdb());
+        command.envs(environment.iter().copied());
+
+        Self::start(&mut command)
+    }
+
+    /// Starts `ocdctl -v dap` with the stand-ins for OpenOCD and GDB.
+    pub fn with_fake_openocd() -> Self {
+        Self::start(with_fake().args(["-v", "dap", "--gdb"]).arg(fake_gdb()))
+    }
+
+    /// Sends the request `command` with `arguments`. Returns its sequence number.
+    pub fn send(&mut self, command: &str, arguments: &Value) -> u64 {
+        let seq = self.next_seq;
+        self.next_seq = seq.checked_add(1).unwrap();
+        let body =
+            json!({ "seq": seq, "type": "request", "command": command, "arguments": arguments })
+                .to_string();
+        self.write_raw(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
+
+        seq
+    }
+
+    /// Writes `text` to the standard input.
+    pub fn write_raw(&mut self, text: &str) {
+        let stdin = self.stdin.as_mut().unwrap();
+        stdin.write_all(text.as_bytes()).unwrap();
+        stdin.flush().unwrap();
+    }
+
+    /// Reads the next message of the standard output.
+    fn receive(&self) -> Value {
+        self.messages
+            .recv_timeout(PATIENCE)
+            .unwrap_or_else(|_| panic!("no message; stderr: {}", self.stderr()))
+    }
+
+    /// Sends a request and returns its response. Keeps the events before it.
+    pub fn request(&mut self, command: &str, arguments: &Value) -> Value {
+        let seq = self.send(command, arguments);
+
+        loop {
+            let message = self.receive();
+
+            if message["type"] == "event" {
+                self.events.push_back(message);
+                continue;
+            }
+
+            assert_eq!(message["type"], "response", "{message}");
+            assert_eq!(message["request_seq"], seq, "{message}");
+            assert_eq!(message["command"], command, "{message}");
+            return message;
+        }
+    }
+
+    /// Sends a request and returns the body of its response, which must be successful.
+    pub fn success(&mut self, command: &str, arguments: &Value) -> Value {
+        let response = self.request(command, arguments);
+        assert_eq!(response["success"], true, "{response}");
+
+        response.get("body").cloned().unwrap_or(Value::Null)
+    }
+
+    /// Sends a request and returns the message of its response, which must fail.
+    pub fn failure(&mut self, command: &str, arguments: &Value) -> String {
+        let response = self.request(command, arguments);
+        assert_eq!(response["success"], false, "{response}");
+
+        response["message"].as_str().unwrap().to_owned()
+    }
+
+    /// Returns the next event with the name `name`. Drops the events before it.
+    pub fn event(&mut self, name: &str) -> Value {
+        loop {
+            let message = self.events.pop_front().unwrap_or_else(|| self.receive());
+
+            assert_eq!(message["type"], "event", "{message}");
+            if message["event"] == name {
+                return message.get("body").cloned().unwrap_or(Value::Null);
+            }
+        }
+    }
+
+    /// Sends `initialize` and returns the capabilities.
+    pub fn initialize(&mut self) -> Value {
+        self.success(
+            "initialize",
+            &json!({ "clientID": "test", "adapterID": "ocdctl", "linesStartAt1": true }),
+        )
+    }
+
+    /// Returns the text of the standard error until now.
+    pub fn stderr(&self) -> String {
+        self.stderr.lock().unwrap().clone()
+    }
+
+    /// Waits until the standard error has `text`.
+    pub fn wait_stderr(&self, text: &str) {
+        wait_until(text, || self.stderr().contains(text));
+    }
+
+    /// Closes the standard input and returns the exit code. No message may follow.
+    pub fn close_input(&mut self) -> Option<i32> {
+        drop(self.stdin.take());
+
+        let code = self.wait();
+        let rest: Vec<Value> = self.messages.try_iter().collect();
+        assert!(rest.is_empty(), "messages after the end: {rest:?}");
+
+        code
+    }
+
+    /// Waits for the end of the process and returns its exit code. Kills the process
+    /// and fails when it does not end in [`PATIENCE`].
+    pub fn wait(&mut self) -> Option<i32> {
+        let start = Instant::now();
+
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.code();
+            }
+
+            if start.elapsed() > PATIENCE {
+                self.child.kill().unwrap();
+                panic!("the debug adapter did not end; stderr: {}", self.stderr());
+            }
+
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// Reads DAP messages from `stdout` and sends them to `sender`. Panics on bytes that are
+/// not a DAP message.
+fn read_messages(mut stdout: impl BufRead, sender: &mpsc::Sender<Value>) {
+    loop {
+        let mut header = String::new();
+        if stdout.read_line(&mut header).unwrap() == 0 {
+            return;
+        }
+
+        let length: usize = header
+            .strip_prefix("Content-Length: ")
+            .and_then(|value| value.trim_end().parse().ok())
+            .unwrap_or_else(|| panic!("not a DAP header: {header:?}"));
+        let mut empty = String::new();
+        stdout.read_line(&mut empty).unwrap();
+        assert_eq!(empty, "\r\n", "no empty line after the header");
+
+        let mut body = vec![0; length];
+        stdout.read_exact(&mut body).unwrap();
+        let message: Value = serde_json::from_slice(&body).unwrap();
+        assert!(message["seq"].is_u64(), "{message}");
+
+        if sender.send(message).is_err() {
+            return;
+        }
+    }
+}
+
+/// A TCP port that accepts connections and does nothing else: the GDB port for the
+/// stand-in GDB.
+pub fn gdb_port() -> (TcpListener, String) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+
+    (listener, address)
+}
+
+/// Finds the GDB port in the log of a session that the tool wrote with `-v`.
+pub fn session_gdb_port(log: &str) -> u16 {
+    let (before, _) = log
+        .split_once(" for gdb connections")
+        .unwrap_or_else(|| panic!("no GDB port line in: {log}"));
+    let (_, port) = before.rsplit_once(' ').unwrap();
+
+    port.parse().expect(port)
+}
+
+/// Starts the debug adapter with the stand-in GDB, attaches it to a fake GDB port and
+/// sends `configurationDone`.
+pub fn attached() -> (Dap, TcpListener) {
+    let (listener, address) = gdb_port();
+    let mut dap = Dap::fake(&[]);
+    dap.initialize();
+
+    dap.success(
+        "attach",
+        &json!({ "gdbAddress": address, "program": "/src/fw.elf" }),
+    );
+    dap.event("initialized");
+    dap.success("configurationDone", &json!({}));
+
+    (dap, listener)
+}
+
+/// `initialize` starts GDB, checks its version and declares the capabilities.
+#[test]
+fn initialize_starts_gdb() {
+    let mut dap = Dap::fake(&[]);
+
+    let capabilities = dap.initialize();
+
+    assert_eq!(capabilities["supportsConfigurationDoneRequest"], true);
+    assert!(
+        dap.stderr().contains("gdb: 1-gdb-version"),
+        "{}",
+        dap.stderr()
+    );
+    assert!(
+        dap.stderr().contains("gdb: 2-gdb-set mi-async on"),
+        "{}",
+        dap.stderr()
+    );
+    assert_eq!(dap.success("threads", &json!({})), json!({ "threads": [] }));
+    assert_eq!(dap.close_input(), Some(0));
+    assert!(dap.stderr().contains("-gdb-exit"), "{}", dap.stderr());
+}
+
+/// A GDB before version 9 is refused with a clear message.
+#[test]
+fn old_gdb_is_refused() {
+    for (behaviour, text) in [("old", "version 8.3"), ("no-mi3", "ended at the start")] {
+        let mut dap = Dap::fake(&[("FAKE_GDB", behaviour)]);
+
+        let message = dap.failure("initialize", &json!({}));
+
+        assert!(message.contains(text), "{behaviour}: {message}");
+        assert!(message.contains("GDB 9 or later"), "{behaviour}: {message}");
+        assert!(
+            dap.failure("attach", &json!({})).contains("initialize"),
+            "{behaviour}: attach without GDB"
+        );
+        assert_eq!(dap.close_input(), Some(0), "{behaviour}");
+    }
+}
+
+/// A missing GDB gives a failed `initialize`, with `--gdb` and with the search on PATH.
+#[test]
+fn missing_gdb_is_reported() {
+    let empty = std::env::temp_dir().join(format!("ocdctl-dap-empty-{}", std::process::id()));
+    std::fs::create_dir_all(&empty).unwrap();
+
+    let mut named = Dap::start(command().args(["dap", "--gdb", "/no/such/gdb"]));
+    let mut searched = Dap::start(command().arg("dap").env("PATH", &empty));
+
+    let named_message = named.failure("initialize", &json!({}));
+    let searched_message = searched.failure("initialize", &json!({}));
+
+    assert!(named_message.contains("/no/such/gdb"), "{named_message}");
+    assert!(
+        searched_message.contains("no GDB found on PATH"),
+        "{searched_message}"
+    );
+    assert!(
+        searched_message.contains("gdb-multiarch"),
+        "{searched_message}"
+    );
+    assert_eq!(named.close_input(), Some(0));
+    assert_eq!(searched.close_input(), Some(0));
+    std::fs::remove_dir_all(&empty).unwrap();
+}
+
+/// `attach` connects GDB to the GDB port and loads the program. `disconnect` detaches
+/// and ends GDB.
+#[test]
+fn attach_and_disconnect() {
+    let (mut dap, _listener) = attached();
+
+    let threads = dap.success("threads", &json!({}));
+    assert_eq!(
+        threads,
+        json!({ "threads": [{ "id": 1, "name": "Remote target" }] })
+    );
+
+    assert_eq!(dap.success("disconnect", &json!({})), Value::Null);
+    assert_eq!(dap.wait(), Some(0));
+
+    let stderr = dap.stderr();
+    for expected in [
+        r#"-file-exec-and-symbols "/src/fw.elf""#,
+        "-target-select extended-remote",
+        "-target-detach",
+        "-gdb-exit",
+    ] {
+        assert!(stderr.contains(expected), "{expected} is absent: {stderr}");
+    }
+}
+
+/// `attach` to a port without a listener fails, and the debug adapter continues.
+#[test]
+fn attach_to_a_closed_port_fails() {
+    let (listener, address) = gdb_port();
+    drop(listener);
+    let mut dap = Dap::fake(&[]);
+    dap.initialize();
+
+    let message = dap.failure("attach", &json!({ "gdbAddress": address }));
+
+    assert!(message.contains(&address), "{message}");
+    assert_eq!(dap.success("threads", &json!({})), json!({ "threads": [] }));
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// An unknown request and a message that is not JSON give no end of the debug adapter.
+#[test]
+fn bad_requests_do_not_stop_the_adapter() {
+    let mut dap = Dap::fake(&[]);
+    dap.initialize();
+
+    dap.write_raw("Content-Length: 8\r\n\r\nnot json");
+    let message = dap.failure("evaluate", &json!({ "expression": "x" }));
+    let launch = dap.failure("launch", &json!({ "openocdArgs": ["-x", "1"] }));
+    let flash = dap.failure(
+        "launch",
+        &json!({ "openocdArgs": ["-c", "init"], "flash": true }),
+    );
+
+    assert!(message.contains("evaluate"), "{message}");
+    assert!(launch.contains("-x"), "{launch}");
+    assert!(flash.contains("flash needs program"), "{flash}");
+    assert!(dap.stderr().contains("not JSON"), "{}", dap.stderr());
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `-f`, `-c` and `--attach` on the command line are a usage error for `dap`.
+#[test]
+fn session_options_are_refused() {
+    let run = super::tool::ocdctl(&["-c", "init", "dap"]);
+
+    assert_eq!(run.code, 2, "{}", run.stderr);
+    assert!(run.stderr.contains("launch"), "{}", run.stderr);
+}
+
+/// `launch` starts a session with a GDB port and connects GDB to that port. `disconnect`
+/// stops GDB and OpenOCD.
+#[test]
+fn launch_starts_a_session_for_gdb() {
+    let mut dap = Dap::with_fake_openocd();
+    dap.initialize();
+
+    dap.success(
+        "launch",
+        &json!({ "openocdArgs": ["-c", "init"], "program": "fw.elf" }),
+    );
+    dap.event("initialized");
+    dap.success("configurationDone", &json!({}));
+
+    let stderr = dap.stderr();
+    let port = session_gdb_port(&stderr);
+    assert!(
+        stderr.contains(&format!(
+            r#"-target-select extended-remote "127.0.0.1:{port}""#
+        )),
+        "{stderr}"
+    );
+
+    dap.success("disconnect", &json!({ "terminateDebuggee": true }));
+    assert_eq!(dap.wait(), Some(0));
+    dap.wait_stderr("openocd: shutdown command invoked");
+    wait_until("the stand-in is gone", || !accepts(port));
+}
+
+/// The end of the input stops the session that `launch` started.
+#[test]
+fn end_of_input_stops_the_session() {
+    let mut dap = Dap::with_fake_openocd();
+    dap.initialize();
+    dap.success("launch", &json!({ "openocdArgs": ["-c", "init"] }));
+    dap.event("initialized");
+    let port = session_gdb_port(&dap.stderr());
+
+    assert_eq!(dap.close_input(), Some(0), "{}", dap.stderr());
+    dap.wait_stderr("openocd: shutdown command invoked");
+    wait_until("the stand-in is gone", || !accepts(port));
+}
+
+/// The terminate signal stops the session with the exit code 130.
+#[cfg(unix)]
+#[test]
+fn terminate_signal_stops_the_session() {
+    let mut dap = Dap::with_fake_openocd();
+    dap.initialize();
+    dap.success("launch", &json!({ "openocdArgs": ["-c", "init"] }));
+    let port = session_gdb_port(&dap.stderr());
+
+    let kill = Command::new("kill")
+        .args(["-TERM", &dap.child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(kill.success(), "kill failed");
+
+    assert_eq!(dap.wait(), Some(130), "{}", dap.stderr());
+    wait_until("the stand-in is gone", || !accepts(port));
+}
+
+/// With a real GDB on `PATH`, `initialize` passes the version check. No target is
+/// necessary: the dummy adapter of OpenOCD opens no GDB port.
+#[test]
+#[ignore = "needs gdb-multiarch, arm-none-eabi-gdb or gdb on PATH"]
+fn live_gdb_initialize() {
+    let mut dap = Dap::start(Command::new(env!("CARGO_BIN_EXE_ocdctl")).arg("dap"));
+
+    dap.initialize();
+
+    assert_eq!(dap.success("disconnect", &json!({})), Value::Null);
+    assert_eq!(dap.wait(), Some(0), "{}", dap.stderr());
+}

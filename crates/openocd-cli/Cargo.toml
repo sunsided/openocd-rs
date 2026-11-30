@@ -32,9 +32,15 @@ async-channel = { workspace = true, optional = true }
 rmcp = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt"] }
 
+[dev-dependencies]
+proptest.workspace = true
+
 [features]
 # `ocdctl mcp`: a Model Context Protocol server on the standard input and output.
 mcp = ["dep:async-channel", "dep:rmcp", "dep:tokio"]
+# `ocdctl dap`: a debug adapter (Debug Adapter Protocol) that drives GDB through GDB/MI.
+# The queue takes the DAP messages and the GDB output from their reader threads.
+dap = ["dep:async-channel"]
 
 [lints]
 workspace = true
