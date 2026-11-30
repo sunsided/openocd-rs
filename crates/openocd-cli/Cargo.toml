@@ -26,6 +26,15 @@ futures-lite.workspace = true
 openocd = { workspace = true, features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
+# The MCP server. The default build has none of them. `rmcp` runs on tokio in a thread of
+# its own, and the queue takes the tool calls to the thread of the OpenOCD instance.
+async-channel = { workspace = true, optional = true }
+rmcp = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["rt"] }
+
+[features]
+# `ocdctl mcp`: a Model Context Protocol server on the standard input and output.
+mcp = ["dep:async-channel", "dep:rmcp", "dep:tokio"]
 
 [lints]
 workspace = true
