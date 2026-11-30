@@ -34,6 +34,12 @@ openocd = { path = "crates/openocd", version = "0.2.1" }
 # The MCP server of `openocd-cli`. 3.12 needs Rust 1.88. Without the default features, it
 # has no `chrono` (RUSTSEC-2026-0543) and no macros.
 rmcp = { version = "3.12", default-features = false, features = ["server", "transport-io"] }
+# The terminal UI of `openocd-cli`. ratatui 0.30.2 needs Rust 1.88. Only the crossterm
+# backend, pinned to crossterm 0.29, which the UI also uses for its input stream.
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
+crossterm = { version = "0.29", default-features = false, features = ["event-stream", "windows"] }
+# USB devices and hot-plug events, without a runtime and without C code.
+nusb = "0.2.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

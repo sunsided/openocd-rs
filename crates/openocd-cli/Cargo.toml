@@ -31,6 +31,10 @@ serde_json.workspace = true
 async-channel = { workspace = true, optional = true }
 rmcp = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["rt"] }
+# The terminal UI of `ocdctl tui`.
+crossterm = { workspace = true, optional = true }
+nusb = { workspace = true, optional = true }
+ratatui = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest.workspace = true
@@ -41,6 +45,9 @@ mcp = ["dep:async-channel", "dep:rmcp", "dep:tokio"]
 # `ocdctl dap`: a debug adapter (Debug Adapter Protocol) that drives GDB through GDB/MI.
 # The queue takes the DAP messages and the GDB output from their reader threads.
 dap = ["dep:async-channel"]
+# `ocdctl tui`: an interactive terminal UI with the USB adapters, the targets, the log and
+# RTT. The queue takes the commands of the UI to the task that owns the OpenOCD instance.
+tui = ["dep:async-channel", "dep:crossterm", "dep:nusb", "dep:ratatui"]
 
 [lints]
 workspace = true
