@@ -1,0 +1,14 @@
+buspirate      { jtag swd }
+cmsis-dap      { jtag swd }
+dmem           { swd }
+dummy          { jtag }
+jtag_dpi       { jtag }
+jtag_vpi       { jtag }
+linuxspidev    { swd }
+remote_bitbang { jtag swd }
+rshim          { swd }
+sysfsgpio      { jtag swd }
+vdebug         { jtag swd }
+xlnx_pcie_xvc  { jtag swd }
+xlnx_axi_xvc   { jtag swd }
+xvc            { jtag }

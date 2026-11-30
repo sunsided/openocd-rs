@@ -64,6 +64,10 @@
 //! was not seen. No target hardware was available, thus all replies that need a target
 //! with memory, registers or flash are from the source.
 //!
+//! CI runs the live tests against upstream master and the Espressif fork too. Where their
+//! replies differ, the docs of the method say so. `docs/compatibility.md` in the
+//! repository has the full comparison.
+//!
 //! # Requests block the command connection
 //!
 //! Tcl-RPC handles one request at a time. A command with a timeout, for example
@@ -90,6 +94,7 @@ use futures_lite::io::{AsyncRead, AsyncWrite};
 use crate::tcl::{TclClient, parse_list};
 
 pub use capabilities::Capabilities;
+pub use discovery::RunningService;
 pub use error::Error;
 pub use flash::{FlashBank, ProgramOptions};
 pub use memory::{MAX_MEMORY_ELEMENTS, Width};
