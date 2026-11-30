@@ -20,7 +20,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, List, ListState, Paragraph, Wrap};
 
 use super::keys::{BINDINGS, choices};
-use super::pane::{adapters, link, log, rtt, targets};
+use super::pane::{adapters, link, log, peripheral, rtt, targets};
 use super::state::{Overlay, Pane, Picker, Prompt, Purpose, State};
 
 /// The largest number of rows that the adapters pane takes, frame included.
@@ -39,10 +39,12 @@ pub fn draw(frame: &mut Frame<'_>, state: &State) {
         Constraint::Length(1),
     ])
     .areas(frame.area());
-    let [left, log_area] =
+    let [left, right] =
         Layout::horizontal([Constraint::Percentage(45), Constraint::Fill(1)]).areas(middle);
     let [link_area, targets_area] =
         Layout::vertical([Constraint::Length(5), Constraint::Fill(1)]).areas(left);
+    let [log_area, peripheral_area] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Fill(1)]).areas(right);
     let focus = |pane| state.focus == pane;
 
     adapters::render(frame, usb, &state.adapters, focus(Pane::Adapters));
@@ -54,6 +56,12 @@ pub fn draw(frame: &mut Frame<'_>, state: &State) {
         &state.log,
         state.link.is_started(),
         focus(Pane::Log),
+    );
+    peripheral::render(
+        frame,
+        peripheral_area,
+        &state.peripheral,
+        focus(Pane::Peripheral),
     );
     rtt::render(frame, rtt_area, &state.rtt, focus(Pane::Rtt));
     status_line(frame, status, state);
@@ -118,6 +126,9 @@ fn prompt_window(frame: &mut Frame<'_>, prompt: &Prompt) {
         Purpose::Flash => "Image file to write to flash (path on the computer of OpenOCD)",
         Purpose::Tcl => "Tcl command",
         Purpose::Rtt => "RTT: ADDRESS SIZE PORT (search range, TCP port for channel 0)",
+        Purpose::Peripheral => {
+            "Peripheral or register of the SVD file, for example PORT or DSU.DID"
+        }
     };
     let text = vec![
         Line::raw(question),

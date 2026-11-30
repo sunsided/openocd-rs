@@ -113,3 +113,33 @@ fn no_terminal_is_a_usage_error() {
     assert_eq!(run.code, 2, "{}", run.stderr);
     assert!(run.stderr.contains("needs a terminal"), "{}", run.stderr);
 }
+
+/// `p` reads the registers of a register path from the SVD file and decodes the fields.
+#[cfg(feature = "svd")]
+#[test]
+fn peripheral_key_reads_a_register() {
+    let svd = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openocd/src/svd/fixtures/small.svd"
+    );
+    let server = Server::start(one_target().reply("read_memory 0x40000000 16 1", "0x3"));
+
+    let run = ocdctl(&[
+        "--attach",
+        &server.address(),
+        "tui",
+        "--svd",
+        svd,
+        "--keys",
+        "pUART0.CTRL\n",
+    ]);
+
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(
+        run.stdout.contains("UART0.CTRL @ 0x40000000"),
+        "{}",
+        run.stdout
+    );
+    assert!(run.stdout.contains("= 0x3"), "{}", run.stdout);
+    assert!(run.stdout.contains("UART0.CTRL read"), "{}", run.stdout);
+}

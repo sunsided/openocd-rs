@@ -5,10 +5,12 @@
 //! - [`targets`]: the targets and their states.
 //! - [`log`]: the log of a session.
 //! - [`rtt`]: the output of RTT channel 0.
+//! - [`peripheral`]: the registers of a peripheral, from an SVD file.
 
 pub mod adapters;
 pub mod link;
 pub mod log;
+pub mod peripheral;
 pub mod rtt;
 pub mod targets;
 

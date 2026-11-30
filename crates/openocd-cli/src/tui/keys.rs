@@ -50,6 +50,8 @@ pub enum Action {
     Tcl,
     /// Set up and start RTT.
     Rtt,
+    /// Read the registers of a peripheral.
+    Peripheral,
 }
 
 /// One row of the key table.
@@ -66,7 +68,7 @@ pub struct Binding {
 }
 
 /// The key table.
-pub static BINDINGS: [Binding; 15] = [
+pub static BINDINGS: [Binding; 16] = [
     bind(
         "q  Ctrl-C",
         &[(KeyCode::Char('q'), false), (KeyCode::Char('c'), true)],
@@ -157,6 +159,12 @@ pub static BINDINGS: [Binding; 15] = [
         Action::Rtt,
         "set up and start RTT, show channel 0",
     ),
+    bind(
+        "p",
+        &[(KeyCode::Char('p'), false)],
+        Action::Peripheral,
+        "read the registers of a peripheral (needs --svd)",
+    ),
 ];
 
 /// Makes one row of the key table.
@@ -234,6 +242,7 @@ fn act_on_instance(state: &mut State, action: Action) -> Option<Command> {
         Action::Flash => prompt(state, Purpose::Flash, String::new()),
         Action::Tcl => prompt(state, Purpose::Tcl, String::new()),
         Action::Rtt => prompt(state, Purpose::Rtt, RTT_DEFAULT.to_owned()),
+        Action::Peripheral => prompt(state, Purpose::Peripheral, String::new()),
         _ => {}
     }
 
@@ -263,6 +272,7 @@ fn move_in_pane(state: &mut State, up: bool) {
         Pane::Targets => state.targets.select(up),
         Pane::Log => state.log.lines.scroll(up),
         Pane::Rtt => state.rtt.lines.scroll(up),
+        Pane::Peripheral => state.peripheral.lines.scroll(up),
     }
 }
 
@@ -356,6 +366,7 @@ fn submit(state: &mut State, prompt: &Prompt) -> Option<Command> {
             None
         }
         Purpose::Tcl => Some(state.request(Command::Tcl(text))),
+        Purpose::Peripheral => Some(state.request(Command::Peripheral(text))),
         Purpose::Rtt => match rtt_setup(&text) {
             Ok(setup) => Some(state.request(Command::Rtt(setup))),
             Err(error) => {

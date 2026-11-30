@@ -33,6 +33,9 @@ pub struct Worker<'a> {
     instance: Option<Instance>,
     /// The feeds of the instance.
     feeds: Feeds,
+    /// The device of the SVD file, for the peripheral pane.
+    #[cfg(feature = "svd")]
+    pub svd: Option<openocd::svd::Device>,
 }
 
 impl<'a> Worker<'a> {
@@ -44,6 +47,8 @@ impl<'a> Worker<'a> {
             messages,
             instance: None,
             feeds: Feeds::default(),
+            #[cfg(feature = "svd")]
+            svd: None,
         }
     }
 
@@ -95,6 +100,7 @@ impl<'a> Worker<'a> {
                 Ok("closed".to_owned())
             }
             Command::Rtt(setup) => self.rtt(setup).await,
+            Command::Peripheral(path) => self.peripheral(&path).await,
             action => {
                 let Some(instance) = &self.instance else {
                     return Err(no_instance());
@@ -181,6 +187,44 @@ impl<'a> Worker<'a> {
         Ok(format!("RTT started, channel 0 on port {}", setup.port))
     }
 
+    /// Reads the registers of `path` and sends their text to the peripheral pane.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] without an SVD file or an instance, when the path names nothing,
+    /// or when a read fails.
+    #[cfg(feature = "svd")]
+    async fn peripheral(&self, path: &str) -> Result<String, Failure> {
+        let Some(device) = &self.svd else {
+            return Err(Failure::new(
+                Kind::Usage,
+                "start ocdctl tui with --svd FILE",
+            ));
+        };
+        let Some(instance) = &self.instance else {
+            return Err(no_instance());
+        };
+
+        let mut client = instance.client().await?;
+        let text = crate::commands::peripheral::read_text(&mut client, device, path).await?;
+        self.send(Message::Peripheral(text));
+
+        Ok(format!("{path} read"))
+    }
+
+    /// Refuses the peripheral pane: this build cannot read SVD files. The pane says so.
+    ///
+    /// # Errors
+    ///
+    /// Always a usage [`Failure`].
+    #[cfg(not(feature = "svd"))]
+    fn peripheral(&self, _path: &str) -> std::future::Ready<Result<String, Failure>> {
+        let text = "this build of ocdctl has no feature svd";
+        self.send(Message::Peripheral(text.to_owned()));
+
+        std::future::ready(Err(Failure::new(Kind::Usage, text)))
+    }
+
     /// Sends a message to the UI.
     fn send(&self, message: Message) {
         send(&self.messages, message);
@@ -225,10 +269,9 @@ async fn act(
             send(messages, Message::Targets(query(&mut client).await?));
             Ok("targets updated".to_owned())
         }
-        Command::Open(_) | Command::Close | Command::Rtt(_) => Err(Failure::new(
-            Kind::Other,
-            "this command is not a target action",
-        )),
+        Command::Open(_) | Command::Close | Command::Rtt(_) | Command::Peripheral(_) => Err(
+            Failure::new(Kind::Other, "this command is not a target action"),
+        ),
     }
 }
 

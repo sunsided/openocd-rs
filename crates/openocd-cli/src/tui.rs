@@ -3,6 +3,7 @@
 //! The UI shows the USB adapters of this computer, the OpenOCD instance, its targets
 //! with their states, the log of a session and the output of RTT channel 0. It attaches
 //! to a running OpenOCD or starts a session from a selected adapter and a config script.
+//! With an SVD file, it reads and decodes the registers of a peripheral.
 //! It halts, resumes and resets targets, writes images to flash and runs Tcl commands.
 //! Flash and reset ask for a confirmation first.
 //!
@@ -55,6 +56,9 @@
 //!   OpenOCD for the states again after it (an event, not a poll).
 //! - **Confirmation:** flash and reset ask first. Halt and resume do not change memory
 //!   and do not ask.
+//! - **Peripherals:** with the feature `svd` and `--svd FILE`, `p` reads the registers
+//!   of a peripheral with `ReadPolicy::SafeOnly` and decodes their fields. The read does
+//!   not halt the target. Without the feature, the pane says what it needs.
 //! - **Test mode:** the hidden option `--keys` draws on ratatui's `TestBackend`, takes
 //!   the keys from its text and prints the last screen. The smoke tests use it, so
 //!   they need no pseudo-terminal and no extra dev-dependency.
@@ -106,6 +110,11 @@ pub struct TuiArgs {
     /// last key.
     #[arg(long, value_name = "KEYS", hide = true)]
     pub keys: Option<String>,
+
+    /// The SVD file of the chip, for the peripheral pane (key p)
+    #[cfg(feature = "svd")]
+    #[arg(long, value_name = "FILE")]
+    pub svd: Option<std::path::PathBuf>,
 }
 
 /// The queues between the UI, the worker and the USB watch.
@@ -147,6 +156,14 @@ pub async fn run(
     };
     let mut state = State::new(catalogue(options), attach_address(plan));
     let mut worker = Worker::new(setup, queues.sender.clone());
+
+    #[cfg(feature = "svd")]
+    if let Some(path) = &arguments.svd {
+        worker.svd =
+            Some(openocd::svd::Device::load(path).map_err(|error| {
+                Failure::new(Kind::Usage, format!("{}: {error}", path.display()))
+            })?);
+    }
 
     give(&queues.commands, state.request(Command::Open(plan.clone())));
 

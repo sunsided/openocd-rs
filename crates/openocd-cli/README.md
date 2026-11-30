@@ -342,6 +342,10 @@ script.
 - **Actions:** `h` halts and `c` resumes the selected target, `r` resets all targets, `f`
   writes an image to flash, `t` runs a Tcl command and `R` sets up and starts RTT. Flash
   and reset ask for a confirmation first.
+- **Peripherals:** with the features `tui` and `svd`, `ocdctl tui --svd <FILE>` reads the
+  registers of a peripheral or of one register path (`p`, then for example `PORT` or
+  `DSU.DID`) and decodes their fields. It skips registers whose read changes the target, as
+  `ocdctl peripheral` does without `--allow-side-effects`.
 
 `?` shows all keys. `q` or Ctrl-C ends the UI with the exit code 0; a signal from outside
 ends it with 130. In each case, the UI restores the terminal and stops the session that it

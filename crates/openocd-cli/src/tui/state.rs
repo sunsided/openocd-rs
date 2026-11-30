@@ -15,6 +15,7 @@ use super::keys;
 use super::pane::adapters::{Adapters, UsbDevice};
 use super::pane::link::Link;
 use super::pane::log::Log;
+use super::pane::peripheral::Peripheral;
 use super::pane::rtt::Rtt;
 use super::pane::targets::{Target, Targets};
 use crate::cli::{Plan, Step};
@@ -30,11 +31,19 @@ pub enum Pane {
     Log,
     /// The RTT output.
     Rtt,
+    /// The peripheral registers.
+    Peripheral,
 }
 
 impl Pane {
     /// The panes in the sequence of the Tab key.
-    const ALL: [Self; 4] = [Self::Adapters, Self::Targets, Self::Log, Self::Rtt];
+    const ALL: [Self; 5] = [
+        Self::Adapters,
+        Self::Targets,
+        Self::Log,
+        Self::Peripheral,
+        Self::Rtt,
+    ];
 
     /// Returns the pane after this one, or before it when `back` is `true`.
     #[must_use]
@@ -69,6 +78,8 @@ pub enum Command {
     Tcl(String),
     /// Set up and start RTT, and show channel 0.
     Rtt(RttSetup),
+    /// Read the registers of this peripheral or register path from the SVD file.
+    Peripheral(String),
 }
 
 /// Where RTT looks for its control block, and the TCP port for channel 0.
@@ -108,6 +119,8 @@ pub enum Message {
     Log(String),
     /// Bytes from RTT channel 0.
     Rtt(Vec<u8>),
+    /// The text of a peripheral read.
+    Peripheral(String),
     /// A text for the status line that is not the end of a command.
     Note(String),
     /// The end of one command: a result text, or the error text.
@@ -143,6 +156,8 @@ pub enum Purpose {
     Tcl,
     /// The RTT search range and the port.
     Rtt,
+    /// A peripheral or a register path of the SVD file.
+    Peripheral,
 }
 
 /// A line of text that the user types.
@@ -178,6 +193,8 @@ pub struct State {
     pub log: Log,
     /// The RTT pane.
     pub rtt: Rtt,
+    /// The peripheral pane.
+    pub peripheral: Peripheral,
     /// The pane with the keyboard focus.
     pub focus: Pane,
     /// The window above the panes, if one is open.
@@ -204,6 +221,7 @@ impl State {
             targets: Targets::default(),
             log: Log::default(),
             rtt: Rtt::default(),
+            peripheral: Peripheral::default(),
             focus: Pane::Adapters,
             overlay: None,
             status: "press ? for the keys".to_owned(),
@@ -246,6 +264,10 @@ impl State {
             }
             Message::Rtt(bytes) => {
                 self.rtt.lines.push_text(&String::from_utf8_lossy(&bytes));
+                None
+            }
+            Message::Peripheral(text) => {
+                self.peripheral.replace(&text);
                 None
             }
             Message::Note(text) => {
@@ -353,7 +375,13 @@ mod tests {
     fn panes_cycle_both_ways() {
         let mut pane = Pane::Adapters;
 
-        for expected in [Pane::Targets, Pane::Log, Pane::Rtt, Pane::Adapters] {
+        for expected in [
+            Pane::Targets,
+            Pane::Log,
+            Pane::Peripheral,
+            Pane::Rtt,
+            Pane::Adapters,
+        ] {
             pane = pane.cycle(false);
             assert_eq!(pane, expected);
         }
