@@ -120,7 +120,7 @@ impl From<&ConfigEntry> for ConfigRow {
 
 /// The result of `configs`.
 #[derive(Debug, Serialize)]
-struct ConfigList {
+pub struct ConfigList {
     /// The config scripts, sorted by name.
     configs: Vec<ConfigRow>,
 }
@@ -210,15 +210,39 @@ pub fn configs(arguments: &ConfigsArgs, options: &Options, output: &Output) -> R
         return output.emit(&references(&catalogue, script)?);
     }
 
-    let kind = arguments.kind.kind();
     let query = arguments.query.as_deref().unwrap_or_default();
+
+    output.emit(&config_list(&catalogue, arguments.kind.kind(), query))
+}
+
+/// Lists the config scripts of the search path that `options` give.
+///
+/// `kind` selects one kind of script. `None` selects each kind. `query` is a part of the
+/// name, and the case is ignored.
+///
+/// # Errors
+///
+/// A [`Failure`] when a search directory cannot be read.
+#[cfg(feature = "mcp")]
+pub fn read_configs(
+    kind: Option<ConfigKind>,
+    query: &str,
+    options: &Options,
+) -> Result<ConfigList, Failure> {
+    let catalogue = Catalogue::scan(&search_path(options))?;
+
+    Ok(config_list(&catalogue, kind, query))
+}
+
+/// Selects the scripts of `catalogue` with the kind `kind` and the name part `query`.
+fn config_list(catalogue: &Catalogue, kind: Option<ConfigKind>, query: &str) -> ConfigList {
     let configs = catalogue
         .search(query)
         .filter(|entry| kind.is_none_or(|kind| entry.kind() == kind))
         .map(ConfigRow::from)
         .collect();
 
-    output.emit(&ConfigList { configs })
+    ConfigList { configs }
 }
 
 /// Reads the references of the config script `script`.

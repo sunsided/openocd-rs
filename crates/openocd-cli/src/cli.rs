@@ -122,6 +122,17 @@ pub enum Command {
     /// The commands that need no OpenOCD instance.
     #[command(flatten)]
     Offline(Offline),
+
+    /// Serve the tools of ocdctl to an AI agent: an MCP server on stdin and stdout
+    ///
+    /// The server speaks the Model Context Protocol on the standard input and output. It
+    /// keeps one OpenOCD instance for its life and ends at the end of its input. Only the
+    /// tools of the scope `inspect` are on by default. Each other scope needs --allow.
+    ///
+    /// Tcl-RPC has no authentication and no encryption: each process that can connect to
+    /// the Tcl port controls the debugger. Keep the port on localhost.
+    #[cfg(feature = "mcp")]
+    Mcp(crate::mcp::McpArgs),
 }
 
 /// The commands that talk to an OpenOCD instance.
