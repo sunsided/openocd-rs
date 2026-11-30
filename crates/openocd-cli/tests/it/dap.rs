@@ -440,9 +440,7 @@ fn launch_starts_a_session_for_gdb() {
 
     dap.wait_stderr(" for gdb connections");
     let port = session_gdb_port(&dap.stderr());
-    dap.wait_stderr(&format!(
-        "-target-select extended-remote 127.0.0.1:{port}"
-    ));
+    dap.wait_stderr(&format!("-target-select extended-remote 127.0.0.1:{port}"));
 
     dap.success("disconnect", &json!({ "terminateDebuggee": true }));
     assert_eq!(dap.wait(), Some(0));
