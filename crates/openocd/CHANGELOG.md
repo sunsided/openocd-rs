@@ -6,7 +6,16 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.2.2](https://github.com/sunsided/openocd-rs/compare/openocd-v0.2.1...openocd-v0.2.2) - 2026-11-30
+## [0.3.0](https://github.com/sunsided/openocd-rs/compare/openocd-v0.2.1...openocd-v0.3.0) - 2026-11-30
+
+### Highlights
+
+- `openocd::svd` (feature `svd`): read CMSIS-SVD files, find registers by name or address, decode fields, and read registers through OpenOCD with a guard against read side effects.
+- `openocd::config::adapters`: map a USB adapter (vendor ID, product ID, product string) to the interface script of OpenOCD.
+- `client::Client::services` for OpenOCD builds that have the command `services`.
+- Capabilities are probed with `exists -command`, and `adapter_drivers` reads the format of newer OpenOCD; both were wrong on upstream master.
+- Feature `probe-rs-cmsisdap-v1` for CMSIS-DAP v1 (USB HID) adapters in the probe-rs backend.
+- Tested against OpenOCD 0.12.0, upstream master and the Espressif fork in CI, and by hand with a SAMD21 (CMSIS-DAP), an STM32F3Discovery (ST-LINK/V2) and an ESP32-S3 (built-in USB-JTAG).
 
 ### Added
 

@@ -6,7 +6,14 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.1.2](https://github.com/sunsided/openocd-rs/compare/openocd-cli-v0.1.1...openocd-cli-v0.1.2) - 2026-11-30
+## [0.2.0](https://github.com/sunsided/openocd-rs/compare/openocd-cli-v0.1.1...openocd-cli-v0.2.0) - 2026-11-30
+
+### Highlights
+
+- `ocdctl dap` (feature `dap`): a debug adapter for editors over GDB/MI, with run control, breakpoints, variables, memory, disassembly and RTT output; a VS Code extension in `editors/vscode`.
+- `ocdctl tui` (feature `tui`): an interactive terminal UI with live USB adapters, targets, log, RTT and peripherals.
+- `ocdctl peripheral` (feature `svd`): read and decode peripheral registers by their SVD names.
+- `ocdctl rpc` has no time limit by default; `rtt setup` accepts hexadecimal sizes.
 
 ### Added
 
