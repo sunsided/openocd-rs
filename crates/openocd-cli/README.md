@@ -60,6 +60,7 @@ start, its last log lines are always shown.
 | `completions <SHELL>` | Prints a completion script for bash, zsh, fish, PowerShell or elvish |
 | `mcp [--allow <SCOPE>]...` | Serves the tools to an AI agent on stdin and stdout. Needs the feature `mcp`, see [MCP server](#mcp-server) |
 | `dap [--gdb <PATH>]` | A debug adapter for an editor on stdin and stdout. Needs the feature `dap`, see [Debug adapter](#debug-adapter) |
+| `tui` | An interactive terminal UI. Needs the feature `tui`, see [Terminal UI](#terminal-ui) |
 
 `ocdctl <COMMAND> --help` shows the details of a command.
 
@@ -408,6 +409,40 @@ on OpenOCD and its config scripts, for example on a handler for the target event
 
 The debug adapter also ends at the end of its standard input and after a signal. In each
 case it stops GDB and its session.
+
+## Terminal UI
+
+`ocdctl tui` is an interactive terminal UI. It shows the USB adapters of this computer, the
+OpenOCD instance, the targets with their states, the log of a session and the output of
+RTT channel 0. The UI is part of the feature `tui`. The default build does not have it:
+
+```sh
+cargo install --path crates/openocd-cli --features tui
+```
+
+The UI gets its OpenOCD instance as each other command does: `--attach <HOST:PORT>`, or a
+session with `-f`, `-c` and `-s` before `tui`. In the UI, `a` attaches to another address,
+and `s` starts a session for the selected USB adapter: select a board or target script, and
+the UI starts OpenOCD with the interface script of the adapter, its serial number and that
+script.
+
+- **Adapters:** the list changes when a device is plugged in or removed (hot-plug events of
+  the operating system, no polling). Each row has the USB IDs, the vendor, the product, the
+  serial number and the interface script of OpenOCD, when the device is a known adapter.
+  The table of known adapters is `openocd::config::adapters`, from
+  `contrib/60-openocd.rules` of OpenOCD 0.12.0.
+- **Targets:** the states come from the notifications of OpenOCD.
+- **Actions:** `h` halts and `c` resumes the selected target, `r` resets all targets, `f`
+  writes an image to flash, `t` runs a Tcl command and `R` sets up and starts RTT. Flash
+  and reset ask for a confirmation first.
+- **Peripherals:** with the features `tui` and `svd`, `ocdctl tui --svd <FILE>` reads the
+  registers of a peripheral or of one register path (`p`, then for example `PORT` or
+  `DSU.DID`) and decodes their fields. It skips registers whose read changes the target, as
+  `ocdctl peripheral` does without `--allow-side-effects`.
+
+`?` shows all keys. `q` or Ctrl-C ends the UI with the exit code 0; a signal from outside
+ends it with 130. In each case, the UI restores the terminal and stops the session that it
+started.
 
 ## Security
 

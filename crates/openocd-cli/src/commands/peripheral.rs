@@ -176,6 +176,38 @@ pub async fn run(
     output.emit(&Registers { registers })
 }
 
+/// Reads the registers of `path` that are safe to read and returns the text form.
+///
+/// The UI uses this function. It skips each register that [`ReadPolicy::SafeOnly`]
+/// refuses, and tells the reason in the text.
+///
+/// # Errors
+///
+/// A [`Failure`] when the path names nothing, or the connection or a read fails.
+#[cfg(feature = "tui")]
+pub async fn read_text(
+    client: &mut openocd::client::Client<async_net::TcpStream>,
+    device: &Device,
+    path: &str,
+) -> Result<String, Failure> {
+    let mut registers = Vec::new();
+
+    for register in select(device, path)? {
+        let value = match svd::read_register(client, register, ReadPolicy::SafeOnly).await {
+            Ok(value) => Ok(value),
+            Err(ReadError::Client(error)) => return Err(error.into()),
+            Err(error) => Err(error.to_string()),
+        };
+
+        registers.push(entry(register, value));
+    }
+
+    let mut text = Vec::new();
+    Registers { registers }.render(&mut text)?;
+
+    Ok(String::from_utf8_lossy(&text).into_owned())
+}
+
 /// Returns the registers for `path`: one register, or each register of a peripheral.
 ///
 /// # Errors

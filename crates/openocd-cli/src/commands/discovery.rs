@@ -268,7 +268,7 @@ fn references(catalogue: &Catalogue, script: &str) -> Result<Refs, Failure> {
 /// Builds the search path of the OpenOCD binary that the options select.
 ///
 /// The `-s` directories come first, then the default directories of the binary.
-fn search_path(options: &Options) -> SearchPath {
+pub fn search_path(options: &Options) -> SearchPath {
     let named = options
         .openocd
         .clone()
