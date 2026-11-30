@@ -120,7 +120,7 @@ fn interrupt_ends_the_events() {
 /// Each simple RTT command sends one command of OpenOCD.
 #[test]
 fn rtt_commands_reach_openocd() {
-    let cases: [(&[&str], &str); 6] = [
+    let cases: [(&[&str], &str); 7] = [
         (
             &["rtt", "setup", "0x20000000", "4096"],
             r#"rtt setup 0x20000000 4096 "SEGGER RTT""#,
@@ -128,6 +128,10 @@ fn rtt_commands_reach_openocd() {
         (
             &["rtt", "setup", "536870912", "16", "--id", "my id"],
             r#"rtt setup 0x20000000 16 "my id""#,
+        ),
+        (
+            &["rtt", "setup", "0x20000000", "0x8000"],
+            r#"rtt setup 0x20000000 32768 "SEGGER RTT""#,
         ),
         (&["rtt", "start"], "rtt start"),
         (&["rtt", "stop"], "rtt stop"),

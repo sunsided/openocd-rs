@@ -323,6 +323,15 @@ pub fn number(text: &str) -> Result<u64, String> {
     parsed.map_err(|_| format!("`{text}` is not a decimal number or a 0x hexadecimal number"))
 }
 
+/// Reads a 32-bit number as [`number`] does: decimal, or hexadecimal with the prefix `0x`.
+///
+/// # Errors
+///
+/// A text for the user when the value is not such a number or does not fit in 32 bits.
+pub fn number_u32(text: &str) -> Result<u32, String> {
+    u32::try_from(number(text)?).map_err(|_| format!("`{text}` does not fit in 32 bits"))
+}
+
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory, FromArgMatches};
@@ -426,6 +435,10 @@ mod tests {
         assert_eq!(number("0X10"), Ok(16));
         assert!(number("ten").is_err(), "text is refused");
         assert!(number("0x").is_err(), "a prefix alone is refused");
+        assert_eq!(number_u32("0x8000"), Ok(0x8000));
+        assert_eq!(number_u32("4096"), Ok(4096));
+        assert_eq!(number_u32("0xffffffff"), Ok(u32::MAX));
+        assert!(number_u32("0x100000000").is_err(), "33 bits are refused");
     }
 
     /// `flash` takes an image or the command `banks`, with the global options on each side.
