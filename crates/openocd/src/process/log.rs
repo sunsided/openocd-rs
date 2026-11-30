@@ -515,6 +515,7 @@ mod tests {
                 (LogStream::Stdout, "out".to_owned()),
             ]
         );
-        assert!(handles.tcl_ports.is_closed());
+        // The thread closes the two queues one after the other, so wait for this one.
+        assert!(futures_lite::future::block_on(handles.tcl_ports.recv()).is_err());
     }
 }
