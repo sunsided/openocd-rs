@@ -48,6 +48,7 @@ pub mod async_net;
 mod client;
 mod error;
 mod frame;
+mod list;
 mod notification;
 #[cfg(test)]
 mod script;
@@ -60,4 +61,5 @@ mod wrap;
 pub use client::TclClient;
 pub use error::Error;
 pub use frame::{DEFAULT_MAX_FRAME, MAX_REQUEST};
+pub use list::{ListError, parse_dict, parse_list};
 pub use notification::{Notification, Notifications};
