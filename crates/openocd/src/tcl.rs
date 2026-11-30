@@ -1,0 +1,45 @@
+//! Client for the Tcl-RPC interface of OpenOCD.
+//!
+//! OpenOCD listens for Tcl-RPC connections on TCP port 6666 by default. A request is a
+//! Tcl command and the byte `0x1a`. The reply is the result text and the byte `0x1a`.
+//!
+//! This module does not open connections and does not start tasks. The caller supplies a
+//! connected stream that implements [`AsyncRead`](futures_lite::io::AsyncRead) and
+//! [`AsyncWrite`](futures_lite::io::AsyncWrite). Thus the module works with each executor.
+//!
+//! # Two connections
+//!
+//! OpenOCD enables notifications for one connection at a time. Use one connection for
+//! commands ([`TclClient`]) and a second connection for notifications ([`Notifications`]).
+//! Then each frame on the command connection is a reply.
+//!
+//! ```mermaid
+//! flowchart LR
+//!     A[TclClient] -- "command + 0x1a" --> O[OpenOCD]
+//!     O -- "reply + 0x1a" --> A
+//!     O -- "notification + 0x1a" --> N[Notifications]
+//! ```
+//!
+//! # Timeouts and poisoning
+//!
+//! The protocol has no request identifiers. If the caller drops a request before the
+//! reply arrives, the reply stays in the stream and the next request would read it.
+//! [`TclClient`] prevents this: it refuses all subsequent requests with
+//! [`Error::Poisoned`]. Open a new connection after a timeout.
+//!
+//! # Security
+//!
+//! Tcl-RPC has no authentication and no encryption. Keep the port on localhost.
+
+mod client;
+mod error;
+mod frame;
+mod notification;
+#[cfg(test)]
+mod script;
+mod wrap;
+
+pub use client::TclClient;
+pub use error::Error;
+pub use frame::{DEFAULT_MAX_FRAME, MAX_REQUEST};
+pub use notification::{Notification, Notifications};
