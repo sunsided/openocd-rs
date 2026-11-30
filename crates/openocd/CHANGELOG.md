@@ -6,6 +6,28 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2](https://github.com/sunsided/openocd-rs/compare/openocd-v0.2.1...openocd-v0.2.2) - 2026-11-30
+
+### Added
+
+- Add the feature probe-rs-cmsisdap-v1 to openocd
+
+### Changed
+
+- Document the return code of newer OpenOCD and install libusb for the fork
+- Say that openocd-cli is released too
+- Run the live tests against upstream master and the Espressif fork
+- Probe capabilities with exists -command instead of info commands
+- Read the adapter list of newer OpenOCD and add Client::services
+- Say in the README that the crates are released and were used on real targets
+- Document the editor setup of the debug adapter
+- Map USB adapters to the interface scripts of OpenOCD
+- Refuse a peripheral path whose registers are all refused
+- Bound the copies of enumerated values in the SVD expansion
+- Read SVD files to name and decode peripheral registers
+- Write the docs of the fixture tests in the active voice
+- Test the client parsers with replies from a real SAMD21
+
 ## [0.2.1](https://github.com/sunsided/openocd-rs/compare/openocd-v0.2.0...openocd-v0.2.1) - 2026-11-30
 
 ### Added
