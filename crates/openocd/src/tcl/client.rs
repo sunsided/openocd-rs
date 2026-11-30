@@ -226,6 +226,9 @@ fn validate(command: &str) -> Result<(), Error> {
 }
 
 #[cfg(test)]
+mod proptests;
+
+#[cfg(test)]
 mod tests {
     use futures_lite::future::{block_on, poll_once};
 

@@ -49,6 +49,7 @@ win32job = { workspace = true, optional = true }
 
 [dev-dependencies]
 async-net.workspace = true
+proptest.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 
 [lints]

@@ -2,6 +2,7 @@
 [files]
 extend-exclude = [
   "*.lock",
+  "**/proptest-regressions/**",
   "LICENSES/**",
   "LICENSE-*",
 ]

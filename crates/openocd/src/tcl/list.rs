@@ -569,6 +569,9 @@ impl<'a> Cursor<'a> {
 }
 
 #[cfg(test)]
+mod proptests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

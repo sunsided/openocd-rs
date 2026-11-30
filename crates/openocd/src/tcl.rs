@@ -51,6 +51,8 @@ mod frame;
 mod list;
 mod notification;
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod script;
 #[cfg(all(test, any(feature = "async-net", feature = "tokio")))]
 mod test_server;

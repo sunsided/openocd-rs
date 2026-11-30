@@ -3,7 +3,8 @@
 # External repos are pinned to SHAs. Update them with `prek auto-update --freeze`.
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
 # License texts are verbatim SPDX downloads; whitespace fixers must not touch them.
-exclude: ^(LICENSES/|LICENSE-)
+# proptest writes its regression files; a fixer must not change these files.
+exclude: ^(LICENSES/|LICENSE-)|/proptest-regressions/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
