@@ -39,6 +39,10 @@ pub(crate) fn wrap(command: &str) -> String {
 
 /// Splits a `<code> <text>` reply and returns the text of a successful command.
 ///
+/// The codes 0 (ok) and 2 (`return`) are a success. The codes 3 (`break`) and 4
+/// (`continue`) are a failure on purpose: a command that is not in a loop cannot use them
+/// correctly. All other codes are a failure too.
+///
 /// # Errors
 ///
 /// - [`Error::Command`] when the return code shows a failure.

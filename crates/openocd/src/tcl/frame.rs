@@ -12,10 +12,11 @@ pub(crate) const TERMINATOR: u8 = 0x1a;
 /// Default limit for the length of a received frame, in bytes (16 MiB).
 pub const DEFAULT_MAX_FRAME: usize = 16 * 1024 * 1024;
 
-/// Upper bound for the length of a request in bytes, the terminator included (4 MiB).
+/// Exclusive upper bound for the length of a request in bytes (4 MiB).
 ///
-/// OpenOCD drops a longer request and sends an error text without a terminator. That
-/// reply would break the frame sequence. Thus the client refuses the request.
+/// A request, its terminator included, must be shorter than this value. OpenOCD drops a
+/// request at this length and sends an error text without a terminator. That reply would
+/// break the frame sequence. Thus the client refuses the request.
 pub const MAX_REQUEST: usize = 4 * 1024 * 1024;
 
 /// Number of bytes that one read call requests from the stream.

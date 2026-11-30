@@ -9,7 +9,8 @@
 //!
 //! # Two connections
 //!
-//! OpenOCD enables notifications for one connection at a time. Use one connection for
+//! OpenOCD has a notification switch for each connection. The switch has no effect on
+//! other connections, and more than one connection can have it on. Use one connection for
 //! commands ([`TclClient`]) and a second connection for notifications ([`Notifications`]).
 //! Then each frame on the command connection is a reply.
 //!

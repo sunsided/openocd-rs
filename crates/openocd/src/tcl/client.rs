@@ -85,6 +85,9 @@ where
     /// Runs a Tcl command and returns its result text.
     ///
     /// The client runs the command with Tcl `catch`, thus a failed command is an error.
+    /// The command can be a script of more than one command, for example `halt; reg pc`.
+    /// The result text is then the result of the last command, and the first failure
+    /// stops the script.
     /// The command leaves the global variables `::openocd_rs_rc` and `::openocd_rs_out`
     /// in the interpreter.
     ///
