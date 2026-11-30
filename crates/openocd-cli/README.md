@@ -57,6 +57,7 @@ start, its last log lines are always shown.
 | `rtt stream <PORT> [--channel <N>]` | Prints the data of one RTT channel until interrupted |
 | `rpc <TCL> [--raw]` | Runs one Tcl command and prints its reply |
 | `completions <SHELL>` | Prints a completion script for bash, zsh, fish, PowerShell or elvish |
+| `mcp [--allow <SCOPE>]...` | Serves the tools to an AI agent on stdin and stdout. Needs the feature `mcp`, see [MCP server](#mcp-server) |
 
 `ocdctl <COMMAND> --help` shows the details of a command.
 
@@ -127,10 +128,101 @@ stops its session and ends with the exit code 130. On Unix, `SIGTERM` does the s
 Windows, only Ctrl-C is handled: Ctrl-Break and a closed console window end the process
 at once, and the operating system then stops the OpenOCD of a session.
 
+## MCP server
+
+`ocdctl mcp` is a [Model Context Protocol](https://modelcontextprotocol.io/) server. An AI
+agent, for example Claude Desktop or Claude Code, starts it and uses its tools. The server
+uses the stdio transport: it reads JSON-RPC messages on the standard input and writes them
+on the standard output. The log of a session goes to the standard error with `-v`. The
+server has no network listener.
+
+The server is part of the feature `mcp`. The default build does not have it:
+
+```sh
+cargo install --path crates/openocd-cli --features mcp
+```
+
+The server gets its OpenOCD instance as each other command does: `--attach <HOST:PORT>`,
+or a session with `-f`, `-c` and `-s` before `mcp`. The instance stays for the life of the
+server. The server ends when its standard input closes, and stops its session then. A
+signal also stops the session.
+
+### Scopes
+
+Each tool belongs to a scope. Only `inspect` is on by default. Each other scope needs
+`--allow <SCOPE>`, for example `--allow control --allow flash`. The server does not list a
+tool of a scope that is off, and it refuses a call to such a tool as a call to an unknown
+tool.
+
+| Scope | Tools | What the tools change |
+|---|---|---|
+| `inspect` | `version`, `status`, `targets`, `target_state`, `read_memory`, `read_registers`, `flash_banks`, `adapters`, `transports`, `configs`, `capabilities` | Nothing. A read of a peripheral register can have side effects in the hardware |
+| `control` | `halt`, `resume`, `step`, `reset` | The run state of the targets. `reset` can lose the contents of RAM |
+| `memory-write` | `write_memory`, `write_register` | Target memory and registers |
+| `flash` | `program` | Flash memory: OpenOCD erases each sector that the image touches |
+| `raw-command` | `rpc` | Everything: the tool runs each Tcl command. This scope includes all other scopes |
+
+The arguments:
+
+- An address or a value of 64 bits is a JSON integer, or text with `0x` and 1 to 16
+  hexadecimal digits, for example `"0x20000000"`.
+- `read_memory` and `write_memory` take 1 to 1024 elements of 8, 16, 32 or 64 bits.
+  `read_registers` takes 1 to 64 names. `halt` waits 1 to 60 seconds (default 5).
+- `program` compares the flash with the image after the write (`verify`, default `true`).
+  It resets the targets only with `reset: true`.
+- `configs` returns at most 200 scripts. It reads the script directories on the computer of
+  the server and needs no OpenOCD.
+
+The server checks each argument. A refused argument and a failed OpenOCD command are tool
+errors with the text of the error. In a session, a tool error also has the last 20 lines
+of the OpenOCD log. Memory and register values in the results are hexadecimal text. Each
+call has the time limit of `--timeout` (default 10 seconds). `program` has a limit only
+when `--timeout` is given.
+
+### Client configuration
+
+Claude Desktop (`claude_desktop_config.json`), with an OpenOCD that runs already:
+
+```json
+{
+  "mcpServers": {
+    "openocd": {
+      "command": "ocdctl",
+      "args": ["mcp", "--attach", "127.0.0.1:6666"]
+    }
+  }
+}
+```
+
+Claude Code, with the `control` scope and a session that `ocdctl` starts itself:
+
+```sh
+claude mcp add openocd -- ocdctl -f interface/stlink.cfg -f target/stm32f3x.cfg mcp --allow control
+```
+
+The same server in the file `.mcp.json` of a project:
+
+```json
+{
+  "mcpServers": {
+    "openocd": {
+      "command": "ocdctl",
+      "args": ["mcp", "--attach", "127.0.0.1:6666"]
+    }
+  }
+}
+```
+
 ## Security
 
 The Tcl-RPC port of OpenOCD has no authentication and no encryption. A client that can
 connect can erase flash memory and write target memory. Keep the port on localhost.
+
+The MCP server inherits this. The scopes limit what the agent can do through the server.
+They do not limit other processes that can connect to the Tcl port. A process that can
+reach the Tcl port controls the debugger, flash erase included. Use `--attach` only with an
+address on localhost, and give the agent the smallest set of scopes. `raw-command` gives
+the agent each command of OpenOCD.
 
 ## Licence
 
