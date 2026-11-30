@@ -27,7 +27,7 @@
         "ocdctl.path": {
           "type": "string",
           "default": "ocdctl",
-          "description": "The ocdctl program. A name without a directory is found on PATH."
+          "description": "The ocdctl program. A name without a directory is found on PATH. A relative path starts at the workspace folder."
         },
         "ocdctl.args": {
           "type": "array",

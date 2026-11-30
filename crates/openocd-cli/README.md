@@ -480,7 +480,7 @@ dap.adapters.ocdctl = {
   args = { 'dap' },
 }
 
-dap.configurations.c = {
+dap.configurations.rust = {
   {
     type = 'ocdctl',
     request = 'attach',
@@ -496,7 +496,6 @@ dap.configurations.c = {
     program = '${workspaceFolder}/build/firmware.elf',
   },
 }
-dap.configurations.rust = dap.configurations.c
 ```
 
 nvim-dap sends the fields of the configuration as the arguments of `launch` and `attach`,

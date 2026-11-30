@@ -129,10 +129,10 @@ fn attributes_have_the_field_names() {
     assert_eq!(keys(launch), fields::<Launch>(), "launch");
     assert_eq!(keys(attach), fields::<Attach>(), "attach");
 
-    for request in [launch, attach] {
+    for (name, request) in [("launch", launch), ("attach", attach)] {
         let rtt = &request["rtt"]["properties"];
 
-        assert_eq!(keys(rtt), fields::<Rtt>(), "rtt");
+        assert_eq!(keys(rtt), fields::<Rtt>(), "{name}.rtt");
         assert_eq!(
             keys(&rtt["channels"]["items"]["properties"]),
             fields::<RttChannel>(),
@@ -151,8 +151,14 @@ fn examples_use_the_field_names() {
 
     for configuration in initial {
         match configuration["request"].as_str() {
-            Some("launch") => drop(read::<Launch>(configuration).unwrap()),
-            Some("attach") => drop(read::<Attach>(configuration).unwrap()),
+            Some("launch") => drop(
+                read::<Launch>(configuration)
+                    .unwrap_or_else(|error| panic!("{configuration}: {error:?}")),
+            ),
+            Some("attach") => drop(
+                read::<Attach>(configuration)
+                    .unwrap_or_else(|error| panic!("{configuration}: {error:?}")),
+            ),
             other => panic!("unknown request {other:?}"),
         }
     }
