@@ -9,10 +9,18 @@
 //! - [`run_control`] has the run-control requests and the events of the execution
 //!   records.
 //! - [`stop`] has `disconnect` and the end of GDB and of the session.
+//! - [`memory`] has `readMemory`, `writeMemory` and `disassemble`.
+//! - [`breakpoints`] has the requests that set breakpoints.
+//! - [`variables`] has `scopes`, `variables`, `setVariable` and `evaluate`.
+//! - [`rtt`] sends the data of RTT channels as `output` events.
 
+mod breakpoints;
+mod memory;
+mod rtt;
 mod run_control;
 mod start;
 mod stop;
+mod variables;
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
@@ -55,6 +63,10 @@ enum Link {
 
 /// What the debug adapter knows about the target behind GDB.
 #[derive(Debug, Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one independent fact about the target"
+)]
 struct Target {
     /// The connection and the execution state.
     link: Link,
@@ -68,6 +80,76 @@ struct Target {
 
     /// The thread of the last stop. `None` before the first stop.
     thread: Option<i64>,
+
+    /// The debug adapter halts the target for itself: a `SIGINT` stop is not a stop for
+    /// the DAP client.
+    quiet: bool,
+
+    /// A `SIGINT` stop arrived while [`Target::quiet`] was set.
+    own_stop: bool,
+
+    /// The token of the last command that let the target run, until the next stop.
+    run_token: Option<u64>,
+}
+
+/// The first line and column number of the DAP client, from `initialize`.
+///
+/// GDB counts lines from 1. A DAP client counts from 1 unless it sends
+/// `linesStartAt1: false` or `columnsStartAt1: false`, and then from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineBase {
+    /// The DAP client counts lines from 1.
+    lines_from_one: bool,
+    /// The DAP client counts columns from 1.
+    columns_from_one: bool,
+}
+
+impl Default for LineBase {
+    /// The DAP default: lines and columns from 1.
+    fn default() -> Self {
+        Self::new(true, true)
+    }
+}
+
+impl LineBase {
+    /// Makes the base from the values of `initialize`.
+    #[must_use]
+    pub const fn new(lines_from_one: bool, columns_from_one: bool) -> Self {
+        Self {
+            lines_from_one,
+            columns_from_one,
+        }
+    }
+
+    /// Converts a line of GDB into a line of the DAP client.
+    #[must_use]
+    pub const fn line_out(self, line: i64) -> i64 {
+        if self.lines_from_one {
+            line
+        } else {
+            line.saturating_sub(1)
+        }
+    }
+
+    /// Converts a line of the DAP client into a line of GDB.
+    #[must_use]
+    pub const fn line_in(self, line: i64) -> i64 {
+        if self.lines_from_one {
+            line
+        } else {
+            line.saturating_add(1)
+        }
+    }
+
+    /// Converts a column that counts from 1 into a column of the DAP client.
+    #[must_use]
+    pub const fn column_out(self, column: i64) -> i64 {
+        if self.columns_from_one {
+            column
+        } else {
+            column.saturating_sub(1)
+        }
+    }
 }
 
 /// The debug adapter: the DAP side, the GDB process and the session.
@@ -119,6 +201,18 @@ pub struct DebugAdapter<'a> {
     /// The state of the target.
     target: Target,
 
+    /// The token of the last GDB command.
+    last_token: u64,
+
+    /// The line base of the DAP client.
+    lines: LineBase,
+
+    /// The breakpoints of each group.
+    breakpoints: breakpoints::Table,
+
+    /// The variables references and variable objects of the current stop.
+    variables: variables::Handles,
+
     /// The body of the last successful `threads` response. GDB refuses `-thread-info`
     /// while the target runs (observed with GDB 17.1), and the DAP client then gets this
     /// list.
@@ -128,7 +222,7 @@ pub struct DebugAdapter<'a> {
 impl<'a> DebugAdapter<'a> {
     /// Makes the debug adapter. Nothing starts before the first DAP request.
     #[must_use]
-    pub const fn new(
+    pub fn new(
         options: &'a Options,
         gdb_program: Option<&'a Path>,
         queue: Sender<Input>,
@@ -154,7 +248,14 @@ impl<'a> DebugAdapter<'a> {
                 configured: false,
                 expect_running: false,
                 thread: None,
+                quiet: false,
+                own_stop: false,
+                run_token: None,
             },
+            last_token: 0,
+            lines: LineBase::new(true, true),
+            breakpoints: breakpoints::Table::default(),
+            variables: variables::Handles::default(),
             threads: Value::Null,
         }
     }
@@ -246,6 +347,7 @@ impl<'a> DebugAdapter<'a> {
             Input::Gdb(record) => self.record(record)?,
             Input::GdbText(text) => report(&format!("gdb: {text}")),
             Input::Unreadable(text) => report(&text),
+            Input::Output { category, text } => self.output(&category, &text)?,
             Input::Request(_) | Input::ClientEnd | Input::GdbEnd => {}
         }
 
@@ -261,6 +363,11 @@ impl<'a> DebugAdapter<'a> {
         match record {
             Record::Stream { kind, text } => self.stream(kind, &text),
             Record::Async { class, results, .. } => self.execution(&class, &results),
+            Record::Result {
+                token: Some(token),
+                class: ResultClass::Error,
+                results,
+            } if self.target.run_token == Some(token) => self.run_refused(&results),
             Record::Result { .. } | Record::Prompt => Ok(()),
         }
     }
@@ -288,6 +395,21 @@ impl<'a> DebugAdapter<'a> {
 
         if !self.initialized {
             report(&format!("gdb: {}", text.trim_end()));
+            return Ok(());
+        }
+
+        self.event("output", json!({ "category": category, "output": text }))
+    }
+
+    /// Sends `text` as a DAP `output` event with `category`. Before `initialize`, the text
+    /// goes to the standard error.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    fn output(&mut self, category: &str, text: &str) -> Result<(), Failure> {
+        if !self.initialized {
+            report(text.trim_end());
             return Ok(());
         }
 
@@ -339,6 +461,7 @@ impl<'a> DebugAdapter<'a> {
             .filter(|_| !self.gdb_ended)
             .ok_or_else(|| Failure::new(Kind::Other, "GDB does not run"))?;
         let token = gdb.send(command)?;
+        self.last_token = token;
 
         limited(Some(self.limit()), self.wait_result(token)).await
     }
@@ -397,19 +520,42 @@ impl<'a> DebugAdapter<'a> {
         let arguments = &request.arguments;
 
         match request.command.as_str() {
-            "initialize" => self.initialize().await,
+            "initialize" => self.initialize(arguments).await,
             "launch" => self.launch(arguments).await,
             "attach" => self.attach(arguments).await,
             "configurationDone" => Ok(self.configuration_done()),
             "threads" => self.threads().await,
             "disconnect" => self.disconnect().await,
-            other => self.run_control(other, arguments).await.unwrap_or_else(|| {
-                Err(Failure::new(
-                    Kind::Unsupported,
-                    format!("ocdctl dap does not support the request `{other}`"),
-                ))
-            }),
+            other => match self.run_control(other, arguments).await {
+                Some(result) => result,
+                None => self.views(other, arguments).await.unwrap_or_else(|| {
+                    Err(Failure::new(
+                        Kind::Unsupported,
+                        format!("ocdctl dap does not support the request `{other}`"),
+                    ))
+                }),
+            },
         }
+    }
+
+    /// Answers the requests for memory, disassembly, breakpoints and variables. Returns
+    /// `None` for each other request.
+    async fn views(&mut self, command: &str, arguments: &Value) -> Option<Result<Value, Failure>> {
+        let result = match command {
+            "readMemory" => self.read_memory(arguments).await,
+            "writeMemory" => self.write_memory(arguments).await,
+            "disassemble" => self.disassemble(arguments).await,
+            "setBreakpoints" => self.set_breakpoints(arguments).await,
+            "setFunctionBreakpoints" => self.set_function_breakpoints(arguments).await,
+            "setInstructionBreakpoints" => self.set_instruction_breakpoints(arguments).await,
+            "scopes" => self.scopes(arguments),
+            "variables" => self.variables(arguments).await,
+            "setVariable" => self.set_variable(arguments).await,
+            "evaluate" => self.evaluate(arguments).await,
+            _ => return None,
+        };
+
+        Some(result)
     }
 
     /// Sends the response to `request` with `outcome`.

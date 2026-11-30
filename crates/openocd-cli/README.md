@@ -276,8 +276,54 @@ The arguments of `attach` connect to an OpenOCD that runs already:
 |---|---|---|
 | `gdbAddress` | string | Optional, default `127.0.0.1:3333`. The address of the GDB port, as `host:port` |
 | `program` | string | Optional. The ELF file. GDB reads its symbols |
+| `tclAddress` | string | Optional. The address of the Tcl port of the OpenOCD instance, as `host:port`. `rtt` needs it |
+| `rtt` | object | Optional. RTT output, see [RTT output](#rtt-output). Needs `tclAddress` |
 
-The debug adapter ignores the other fields, for example `type`, `request` and `name`.
+`launch` also takes `rtt`. The debug adapter ignores the other fields, for example `type`,
+`request` and `name`.
+
+### RTT output
+
+With `rtt`, the debug adapter sends the data of RTT up-channels to the DAP client as
+`output` events. It sets up RTT in OpenOCD (`rtt setup`), starts one RTT server of
+OpenOCD for each channel (`rtt server start`) and reads the TCP stream of each server.
+
+| Field of `rtt` | Type | Meaning |
+|---|---|---|
+| `address` | number or string | The start of the search range for the control block. A string can be hexadecimal with `0x`, because JSON has no hexadecimal numbers |
+| `size` | number | The size of the search range in bytes |
+| `id` | string | Optional, default `SEGGER RTT`. The ID of the control block |
+| `channels` | array | Optional, default channel 0 as `stdout`. Each element has `channel` (the number), `category` (optional, default `stdout`: the category of the `output` events) and `port` (optional: the TCP port of the RTT server; the default is a free port of this computer) |
+
+```json
+{
+  "type": "ocdctl",
+  "request": "attach",
+  "name": "Attach with RTT",
+  "tclAddress": "127.0.0.1:6666",
+  "rtt": {
+    "address": "0x200000bc",
+    "size": 16,
+    "channels": [{ "channel": 0 }, { "channel": 1, "category": "rtt1" }]
+  }
+}
+```
+
+OpenOCD searches the control block once at each `rtt start`. After a reset the firmware
+has not yet written it. Thus the debug adapter sends `rtt start` up to 10 times, one
+second after the end of each search, until OpenOCD has the control block. After a failed
+search, the next one waits while the target is halted, for example at the entry stop. A search is
+slow: 32 KiB took 4.6 seconds with a CMSIS-DAP adapter on a SAMD21. Give a small range,
+for example the address of `_SEGGER_RTT` from the map file and a size of 16. The debug
+console shows when OpenOCD found the control block, and the reason of a failure. A
+failure of RTT does not fail `launch` or `attach`. The end of the debug run sends `rtt
+stop` and `rtt server stop` for each server, also to an OpenOCD that `attach` found.
+
+Without `port`, the debug adapter selects a free port of this computer. That works when
+OpenOCD runs on this computer. For an OpenOCD on another computer, give `port`.
+
+SWO is not supported. OpenOCD 0.12.0 gives the TPIU data of `$tpiu_name` without a decode
+of the ITM packets, and that decode needs the trace clock of the target.
 
 ### Requests
 
@@ -292,11 +338,58 @@ The debug adapter ignores the other fields, for example `type`, `request` and `n
 | `next`, `stepIn`, `stepOut` | `-exec-next`, `-exec-step`, `-exec-finish` for the thread. With the granularity `instruction`, `next` and `stepIn` use `-exec-next-instruction` and `-exec-step-instruction` |
 | `restart` | Resets the target: `monitor reset halt` through GDB, then a flush of the register cache of GDB. The DAP event `stopped` with the reason `entry` follows. A running target is halted first |
 | `stackTrace` | The frames of `-stack-list-frames`, with the source file and line when GDB knows them. A page after the last frame is empty |
+| `readMemory` | `-data-read-memory-bytes`. The data is the readable part from the start, in base64. The rest is `unreadableBytes`. At most 32 KiB for each request |
+| `writeMemory` | `-data-write-memory-bytes`. At most 32 KiB for each request. GDB writes all bytes or none, thus `allowPartial` has no effect |
+| `disassemble` | `-data-disassemble` with source lines. The response has exactly `instructionCount` instructions, at most 1024. A position that GDB cannot disassemble is an instruction with the `presentationHint` `invalid` |
+| `setBreakpoints` | Replaces the breakpoints of one file: `-break-delete` for the old ones, `-break-insert --source <path> --line <line>` for each new one. The response has the line of GDB, which can be after the requested line |
+| `setFunctionBreakpoints` | Replaces the function breakpoints: `-break-insert <name>` |
+| `setInstructionBreakpoints` | Replaces the instruction breakpoints: `-break-insert *<address>` |
+| `scopes` | Two scopes for each frame: `Locals` and `Registers` |
+| `variables` | The locals (`-stack-list-variables`, then `-var-create` for each), the children of a value (`-var-list-children`), or the registers (`-data-list-register-values`, in hexadecimal) |
+| `setVariable` | `-var-assign` for a local or a child, an assignment to the register for a register. This writes to the target |
+| `evaluate` | The expression as a GDB variable object, read-only: see below |
 | `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started. A running target is halted first, because GDB refuses to detach from it |
 
 The DAP capabilities are `supportsConfigurationDoneRequest`, `supportsRestartRequest`
-(the reset) and `supportsSteppingGranularity`. The debug adapter refuses each other DAP
-request. Breakpoints, scopes, variables, memory and disassembly are not part of it yet.
+(the reset), `supportsSteppingGranularity`, `supportsReadMemoryRequest`,
+`supportsWriteMemoryRequest`, `supportsDisassembleRequest`, `supportsFunctionBreakpoints`,
+`supportsInstructionBreakpoints`, `supportsSetVariable` and `supportsEvaluateForHovers`.
+The debug adapter refuses each other DAP request. Breakpoints have no conditions, hit
+counts or log messages.
+
+The DAP breakpoint id is the GDB breakpoint number. A location that GDB refuses gives a
+breakpoint with `verified: false` and the message of GDB. A stop at a breakpoint gives
+`hitBreakpointIds`. GDB selects hardware or software breakpoints: OpenOCD gives GDB a
+memory map, and GDB uses hardware breakpoints in the flash regions. A target has few
+hardware breakpoints (4 on a SAMD21), and one function can have more than one location.
+GDB inserts the breakpoints when the target resumes. With too many, GDB does not resume
+the target, or stops it after one step over the breakpoint at the program counter: the
+DAP client gets an `output` event with the reason and a `stopped` event with the reason
+`exception`, and the GDB log on the standard error names the breakpoint. GDB refuses to
+change breakpoints while the target runs. The debug adapter then halts the target,
+changes the breakpoints and lets the target run again, without a `stopped` event.
+
+A variables reference is valid until the target runs again. The limits are 4096
+references for each stop, 16 levels of children, 1000 children and 256 locals for each
+request, and 1024 registers. A value beyond a limit has no children. The members of the
+C++ access groups `public`, `private` and `protected` show directly as children.
+
+`evaluate` does not change the target, in each context (`watch`, `hover`, `repl` and the
+others). The debug adapter sets `may-call-functions off` in GDB at the start, and
+`may-write-memory off` and `may-write-registers off` for the time of each evaluation.
+GDB then refuses an assignment or a function call in the expression. The `repl` context
+takes expressions, not GDB commands. Use `setVariable` to change a value.
+
+A memory reference is an address: `0x` and hexadecimal digits, or decimal digits. The
+memory requests and `disassemble` need a halted target, because GDB refuses them while the
+target runs. `writeMemory` changes the target memory. The debug adapter writes only when
+the DAP client sends the request. Do not write to flash with it: GDB is expected to refuse
+writes to a flash region of the memory map that OpenOCD gives, but this is not checked. A memory read with a CMSIS-DAP adapter can be slow (about 7 KiB/s on a
+SAMD21), thus a large read can need a larger `--timeout`. `disassemble` estimates the start
+of the instructions before the address with 4 bytes for each instruction. On a target with
+instructions of different lengths, the first instructions of such a window can be wrong.
+
+Lines and columns follow `linesStartAt1` and `columnsStartAt1` of `initialize`.
 
 GDB thread numbers are the DAP thread ids. Without an RTOS, OpenOCD gives GDB one thread
 for the target behind the GDB port. With `-rtos hwthread`, each core of the target is a
