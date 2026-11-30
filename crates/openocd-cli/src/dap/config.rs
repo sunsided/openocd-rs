@@ -84,7 +84,8 @@ pub struct Swo {
     #[serde(default)]
     pub pin_frequency: Option<NonZeroU32>,
 
-    /// The stimulus ports. The default is port 0 as `stdout`.
+    /// The stimulus ports. Without the field, port 0 goes to `stdout`; an empty list sends
+    /// no port.
     #[serde(default = "default_swo_ports")]
     pub ports: Vec<SwoPort>,
 }

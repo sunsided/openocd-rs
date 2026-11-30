@@ -250,7 +250,7 @@ impl DebugAdapter<'_> {
             (true, None) => {
                 return Err(Failure::new(
                     Kind::Usage,
-                    "rtt and swo in attach need tclAddress, the Tcl port of the OpenOCD instance",
+                    "rtt or swo in attach needs tclAddress, the Tcl port of the OpenOCD instance",
                 ));
             }
             (false, _) => None,
