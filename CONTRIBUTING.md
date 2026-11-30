@@ -67,6 +67,10 @@ binary in the environment variable `OPENOCD`, or `openocd` on `PATH`.
 The tests whose names start with `hardware_` need a board. `task test:live` and the CI
 job skip them. The module docs of each such test tell how to run it.
 
+The `Hardware` workflow (`.github/workflows/hardware.yml`) runs the tests of a board on
+a self-hosted runner. It has only manual and scheduled triggers. The setup of the runner
+and the board profiles are in [docs/hardware-runner.md](docs/hardware-runner.md).
+
 ## Property tests and fuzz targets
 
 Bytes from OpenOCD are untrusted input. Two types of tests give evidence for the code that
