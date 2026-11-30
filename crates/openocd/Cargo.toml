@@ -1,0 +1,21 @@
+[package]
+name = "openocd"
+description = "Control plane for OpenOCD: runtime-agnostic Tcl-RPC client"
+keywords = ["openocd", "embedded", "debug", "tcl", "rpc"]
+categories = ["development-tools::debugging", "embedded", "asynchronous"]
+readme = "../../README.md"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+futures-lite.workspace = true
+
+[dev-dependencies]
+async-net.workspace = true
+
+[lints]
+workspace = true
