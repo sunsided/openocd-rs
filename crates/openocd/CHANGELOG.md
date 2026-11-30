@@ -6,7 +6,7 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
+### Highlights
 
 - `openocd::client`: typed commands for targets, memory, registers, flash, discovery and RTT.
 - `openocd::config`: the catalogue of OpenOCD config scripts.
