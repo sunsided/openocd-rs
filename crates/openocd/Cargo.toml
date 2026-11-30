@@ -10,6 +10,8 @@ license.workspace = true
 repository.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+# The vendor SVD file is for the unit tests only, and its licence is Apache-2.0 alone.
+exclude = ["src/svd/fixtures/ATSAMD21G18A.svd"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -29,6 +31,8 @@ process = [
 ]
 # `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD.
 probe-rs = ["dep:probe-rs"]
+# `svd`: reads SVD files and decodes peripheral registers.
+svd = ["dep:roxmltree", "dep:svd-parser"]
 # CMSIS-DAP v1 (USB HID) adapters for `control::ProbeRsTarget`. hidapi compiles C code on
 # macOS and Windows. On Linux it is pure Rust and needs no system library.
 probe-rs-cmsisdap-v1 = ["probe-rs", "probe-rs/cmsisdap_v1"]
@@ -42,6 +46,8 @@ async-net = { workspace = true, optional = true }
 async-process = { workspace = true, optional = true }
 futures-lite.workspace = true
 probe-rs = { workspace = true, optional = true }
+roxmltree = { workspace = true, optional = true }
+svd-parser = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["net", "time"] }
 tokio-util = { workspace = true, optional = true, features = ["compat"] }
 

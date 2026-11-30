@@ -56,6 +56,7 @@ start, its last log lines are always shown.
 | `rtt server start <PORT> [CHANNEL]`, `rtt server stop <PORT>` | Control the TCP server of OpenOCD for one RTT channel |
 | `rtt stream <PORT> [--channel <N>]` | Prints the data of one RTT channel until interrupted |
 | `rpc <TCL> [--raw]` | Runs one Tcl command and prints its reply |
+| `peripheral --svd <FILE> <PERIPH>[.<REG>] [--allow-side-effects]` | Reads registers by their names in an SVD file and decodes their fields. Needs the feature `svd` |
 | `completions <SHELL>` | Prints a completion script for bash, zsh, fish, PowerShell or elvish |
 | `mcp [--allow <SCOPE>]...` | Serves the tools to an AI agent on stdin and stdout. Needs the feature `mcp`, see [MCP server](#mcp-server) |
 | `dap [--gdb <PATH>]` | A debug adapter for an editor on stdin and stdout. Needs the feature `dap`, see [Debug adapter](#debug-adapter) |
@@ -98,6 +99,7 @@ are stable. A later version can add fields.
 | `rtt channels` | `{"up": [{"name", "size", "flags"}], "down": [...]}` |
 | `rtt stream` | `{"data": "<hexadecimal text>"}` |
 | `rpc` | `{"reply": "<text>"}` |
+| `peripheral` | `{"registers": [{"path", "address", "size", "access", "value", "skipped", "fields": [{"name", "offset", "width", "value", "enum"}]}]}`. `value` is `null` and `skipped` has the reason for a register that was not read |
 
 Addresses and sizes are JSON numbers. Trace data and RTT data are hexadecimal text with two
 digits for each byte.

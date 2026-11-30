@@ -3,6 +3,8 @@
 pub mod discovery;
 pub mod events;
 pub mod flash;
+#[cfg(feature = "svd")]
+pub mod peripheral;
 pub mod rpc;
 pub mod rtt;
 pub mod run_control;
@@ -36,6 +38,8 @@ pub async fn run(command: &Online, instance: &Instance, output: &Output) -> Resu
         Online::Events(arguments) => events::run(instance, output, arguments).await,
         Online::Rtt(command) => rtt::run(instance, output, command).await,
         Online::Rpc(arguments) => rpc::run(instance, output, arguments).await,
+        #[cfg(feature = "svd")]
+        Online::Peripheral(arguments) => peripheral::run(instance, output, arguments).await,
     }
 }
 
