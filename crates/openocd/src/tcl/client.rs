@@ -354,6 +354,26 @@ mod tests {
         assert_eq!(block_on(client.execute_raw("next")).unwrap(), "fourth");
     }
 
+    /// An orphan reply that is longer than one read is discarded complete, also when the
+    /// caller drops requests while parts of it arrive.
+    #[test]
+    fn long_orphan_reply_is_discarded() {
+        let mut stream = ScriptedStream::default();
+        stream.push_data(&[b'x'; 5000]);
+        stream.push_pending();
+        stream.push_data(&[b'y'; 5000]);
+        stream.push_pending();
+        stream.push_data(b"z\x1asecond\x1athird\x1a");
+        let mut client = TclClient::new(stream);
+
+        assert!(block_on(poll_once(client.execute_raw("big"))).is_none());
+        assert!(block_on(poll_once(client.execute_raw("second"))).is_none());
+        assert!(!client.is_poisoned());
+
+        assert_eq!(block_on(client.execute_raw("third")).unwrap(), "third");
+        assert!(!client.is_poisoned());
+    }
+
     /// A request that the caller drops during the write poisons the client.
     #[test]
     fn dropped_write_poisons() {
