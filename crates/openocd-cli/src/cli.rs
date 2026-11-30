@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use clap::{ArgMatches, Args, Parser, Subcommand};
 
-use crate::commands::{discovery, flash, rpc, run_control};
+use crate::commands::{discovery, events, flash, rpc, rtt, run_control};
 use crate::failure::{Failure, Kind};
 
 /// The environment variable with the address of a running OpenOCD.
@@ -158,6 +158,17 @@ pub enum Online {
 
     /// List the transports that this build of OpenOCD has
     Transports,
+
+    /// Print the notifications of OpenOCD until interrupted
+    ///
+    /// Each notification is one line: its type and its value. With --json, each
+    /// notification is one JSON document on its own line. The command ends when --count
+    /// is reached, when OpenOCD closes the connection or at Ctrl-C.
+    Events(events::EventsArgs),
+
+    /// Use RTT, the real-time transfer channels of a target
+    #[command(subcommand)]
+    Rtt(rtt::RttCommand),
 
     /// Run one Tcl command in OpenOCD and print its reply
     Rpc(rpc::RpcArgs),

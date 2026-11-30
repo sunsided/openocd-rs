@@ -124,7 +124,7 @@ async fn online(
     let result = interrupt.guard(log.during(work)).await;
 
     // A second signal drops this future, and the dropped session kills OpenOCD.
-    let closed = interrupt.guard(instance.close()).await;
+    let closed = interrupt.guard(Box::pin(instance.close())).await;
     log.finish().await;
 
     result.and(closed)

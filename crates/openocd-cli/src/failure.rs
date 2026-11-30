@@ -91,7 +91,7 @@ impl Failure {
     }
 
     /// Makes the failure for a connection to `address` that failed with `source`.
-    pub fn connect(address: &str, source: &tcl::Error) -> Self {
+    pub fn connect(address: &str, source: &dyn std::fmt::Display) -> Self {
         Self::new(
             Kind::Connect,
             format!("cannot connect to OpenOCD at {address}: {source}"),

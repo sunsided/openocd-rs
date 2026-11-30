@@ -1,7 +1,9 @@
 //! The OpenOCD instance of one run: a session that the tool started, or an attached one.
 
+use std::cell::RefCell;
 use std::future::Future;
 use std::io::{self, Write};
+use std::num::NonZeroU16;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -10,7 +12,7 @@ use async_io::Timer;
 use futures_lite::future;
 use openocd::client::Client;
 use openocd::process::{Builder, LogLine, LogLines, OpenOcd, Session};
-use openocd::tcl::{self, async_net};
+use openocd::tcl::{self, Notifications, async_net};
 
 use crate::cli::{Plan, Step};
 use crate::failure::{Failure, Kind};
@@ -42,6 +44,9 @@ pub struct Instance {
 
     /// The time limit for each connection.
     limit: Duration,
+
+    /// The Tcl commands that [`Instance::close`] sends before it stops the session.
+    at_close: RefCell<Vec<String>>,
 }
 
 impl Instance {
@@ -67,6 +72,7 @@ impl Instance {
             address,
             session,
             limit: setup.limit,
+            at_close: RefCell::new(Vec::new()),
         })
     }
 
@@ -97,18 +103,94 @@ impl Instance {
         Ok(Client::new(client))
     }
 
-    /// Stops the session in a clean way. Does nothing for an attached instance.
+    /// Opens a notification connection, with trace data when `trace` is `true`.
+    ///
+    /// # Errors
+    ///
+    /// A connect [`Failure`] when the connection fails, is not open in the time limit or
+    /// OpenOCD refuses the notifications.
+    pub async fn notifications(&self, trace: bool) -> Result<Notifications<TcpStream>, Failure> {
+        let address = self.address.as_str();
+
+        if trace {
+            self.connect(async_net::subscribe_trace(address)).await
+        } else {
+            self.connect(async_net::subscribe(address)).await
+        }
+    }
+
+    /// Opens a TCP connection to another port of the computer of OpenOCD.
+    ///
+    /// # Errors
+    ///
+    /// A connect [`Failure`] when the connection fails or is not open in the time limit.
+    pub async fn data_stream(&self, port: NonZeroU16) -> Result<TcpStream, Failure> {
+        let address = format!("{}:{port}", self.host());
+        let attempt = async {
+            TcpStream::connect(address.as_str())
+                .await
+                .map_err(|source| Failure::connect(&address, &source))
+        };
+        let expiry = async {
+            Timer::after(self.limit).await;
+            Err(Failure::connect_timeout(&address, self.limit))
+        };
+
+        future::or(attempt, expiry).await
+    }
+
+    /// Returns the host part of the address of the Tcl port.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        self.address
+            .rsplit_once(':')
+            .map_or(self.address.as_str(), |(host, _port)| host)
+    }
+
+    /// Adds a Tcl command that [`Instance::close`] sends.
+    ///
+    /// A command that changes OpenOCD for the time of one run registers its reverse
+    /// here. The reverse is then sent also after an error and after a signal.
+    pub fn at_close(&self, command: String) {
+        self.at_close.borrow_mut().push(command);
+    }
+
+    /// Sends the commands of [`Instance::at_close`], then stops the session in a clean way.
+    ///
+    /// An attached instance gets the commands only. It is never stopped.
     ///
     /// When this future is dropped before it is complete, the session kills OpenOCD.
     ///
     /// # Errors
     ///
-    /// A [`Failure`] when the OpenOCD process cannot be stopped.
+    /// A [`Failure`] when a command fails or the OpenOCD process cannot be stopped.
     pub async fn close(self) -> Result<(), Failure> {
+        let commands = self.at_close.take();
+        let cleaned = limited(Some(self.limit), self.send_all(&commands)).await;
+
         if let Some(session) = self.session {
             session.shutdown().await.map_err(|source| {
                 Failure::new(Kind::Other, format!("cannot stop OpenOCD: {source}"))
             })?;
+        }
+
+        cleaned
+    }
+
+    /// Sends each Tcl command of `commands` on a new connection.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the connection or of the first command that fails.
+    async fn send_all(&self, commands: &[String]) -> Result<(), Failure> {
+        if commands.is_empty() {
+            return Ok(());
+        }
+
+        let mut client = self.client().await?;
+
+        for command in commands {
+            client.tcl().execute(command).await?;
         }
 
         Ok(())
@@ -268,5 +350,32 @@ mod tests {
 
         assert_eq!(async_io::block_on(endless).unwrap_err().kind, Kind::Timeout);
         assert_eq!(async_io::block_on(done).unwrap(), 7);
+    }
+
+    /// Makes an attached instance for `address`.
+    fn attached(address: &str) -> Instance {
+        Instance {
+            address: address.to_owned(),
+            session: None,
+            limit: Duration::from_secs(1),
+            at_close: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The host is the text before the last colon, for names and for both IP versions.
+    #[test]
+    fn host_is_before_the_port() {
+        assert_eq!(attached("127.0.0.1:6666").host(), "127.0.0.1");
+        assert_eq!(attached("probe.local:7000").host(), "probe.local");
+        assert_eq!(attached("[::1]:6666").host(), "[::1]");
+        assert_eq!(attached("no-port").host(), "no-port");
+    }
+
+    /// An instance with nothing to send closes without a connection.
+    #[test]
+    fn close_without_commands_needs_no_openocd() {
+        let instance = attached("127.0.0.1:1");
+
+        assert!(async_io::block_on(instance.close()).is_ok());
     }
 }

@@ -89,6 +89,18 @@ impl Script {
         self
     }
 
+    /// Adds a notification frame for each notification connection.
+    pub fn notification(mut self, frame: &str) -> Self {
+        self.notifications.push(frame.to_owned());
+        self
+    }
+
+    /// Makes the server close a notification connection after the last frame.
+    pub fn close_after_notifications(mut self) -> Self {
+        self.close_after_notifications = true;
+        self
+    }
+
     /// Returns the reply for `command`.
     fn reply_to(&self, command: &str) -> Reply {
         if command.starts_with(PROBE_START) {

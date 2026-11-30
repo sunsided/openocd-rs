@@ -6,6 +6,7 @@
 //! - `usage`: the help texts, the usage errors and the exit codes.
 //! - `attach` and `spawn`: the two ways to get an OpenOCD instance.
 //! - `run_control`, `flash` and `discovery`: the commands of these groups.
+//! - `streams`: `events` and the RTT commands.
 //!
 //! The modules are test code as a whole, so that the helpers can unwrap.
 
@@ -21,6 +22,8 @@ mod run_control;
 mod server;
 #[cfg(test)]
 mod spawn;
+#[cfg(test)]
+mod streams;
 #[cfg(test)]
 mod tool;
 #[cfg(test)]

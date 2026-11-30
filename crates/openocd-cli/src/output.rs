@@ -184,6 +184,16 @@ fn write_row<'a>(
     writeln!(out, "{}", line.trim_end())
 }
 
+/// Returns `bytes` as hexadecimal text: two lower-case digits for each byte.
+#[must_use]
+pub fn hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .flat_map(|byte| [byte / 16, byte % 16])
+        .filter_map(|digit| char::from_digit(u32::from(digit), 16))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,5 +244,12 @@ mod tests {
             String::from_utf8(out).unwrap(),
             "openocd: Error: no adapter\nerror: no OpenOCD\n"
         );
+    }
+
+    /// Each byte gives two digits, also a byte below 16.
+    #[test]
+    fn hex_has_two_digits_for_each_byte() {
+        assert_eq!(hex(&[0x00, 0x0a, 0xff]), "000aff");
+        assert_eq!(hex(&[]), "");
     }
 }

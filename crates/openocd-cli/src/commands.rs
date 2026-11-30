@@ -1,8 +1,10 @@
 //! The commands of the tool. Each group of commands has its own module.
 
 pub mod discovery;
+pub mod events;
 pub mod flash;
 pub mod rpc;
+pub mod rtt;
 pub mod run_control;
 
 use std::time::Duration;
@@ -31,6 +33,8 @@ pub async fn run(command: &Online, instance: &Instance, output: &Output) -> Resu
         Online::Flash(arguments) => flash::run(instance, output, arguments).await,
         Online::Adapters => discovery::adapters(instance, output).await,
         Online::Transports => discovery::transports(instance, output).await,
+        Online::Events(arguments) => events::run(instance, output, arguments).await,
+        Online::Rtt(command) => rtt::run(instance, output, command).await,
         Online::Rpc(arguments) => rpc::run(instance, output, arguments).await,
     }
 }
@@ -38,10 +42,13 @@ pub async fn run(command: &Online, instance: &Instance, output: &Output) -> Resu
 /// Returns the time limit for `command`. `None` is no limit.
 ///
 /// A write to flash can take minutes, thus it has a limit only when the user gives one.
+/// `events` and `rtt stream` run until they are interrupted. Their connections keep the
+/// time limit of the instance.
 #[must_use]
 pub fn time_limit(command: &Online, options: &Options) -> Option<Duration> {
     match command {
         Online::Flash(arguments) if arguments.writes() => options.timeout,
+        Online::Events(_) | Online::Rtt(rtt::RttCommand::Stream(_)) => None,
         _ => Some(options.timeout.unwrap_or(DEFAULT_LIMIT)),
     }
 }
