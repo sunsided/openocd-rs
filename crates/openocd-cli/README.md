@@ -279,12 +279,12 @@ The debug adapter ignores the other fields, for example `type`, `request` and `n
 | `initialize` | Starts GDB, checks its version, and returns the DAP capabilities |
 | `launch`, `attach` | Connects GDB with `-target-select extended-remote`. GDB stops the target. The DAP event `initialized` follows the response |
 | `configurationDone` | Marks the end of the configuration. If the target is halted, the DAP event `stopped` with the reason `entry` follows |
-| `threads` | The threads of GDB (`-thread-info`). Before the connection, the list is empty |
+| `threads` | The threads of GDB (`-thread-info`). Before the connection, the list is empty. GDB refuses `-thread-info` while the target runs, and the list is then the one of the last stop |
 | `continue` | `-exec-continue`. All threads run |
 | `pause` | `-exec-interrupt`. The DAP event `stopped` with the reason `pause` follows |
 | `next`, `stepIn`, `stepOut` | `-exec-next`, `-exec-step`, `-exec-finish` for the thread. With the granularity `instruction`, `next` and `stepIn` use `-exec-next-instruction` and `-exec-step-instruction` |
 | `restart` | Resets the target: `monitor reset halt` through GDB, then a flush of the register cache of GDB. The DAP event `stopped` with the reason `entry` follows. A running target is halted first |
-| `stackTrace` | The frames of `-stack-list-frames`, with the source file and line when GDB knows them |
+| `stackTrace` | The frames of `-stack-list-frames`, with the source file and line when GDB knows them. A page after the last frame is empty |
 | `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started. A running target is halted first, because GDB refuses to detach from it |
 
 The DAP capabilities are `supportsConfigurationDoneRequest`, `supportsRestartRequest`

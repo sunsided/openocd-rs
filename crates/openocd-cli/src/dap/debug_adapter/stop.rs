@@ -8,7 +8,7 @@
 
 use serde_json::Value;
 
-use super::{DebugAdapter, report};
+use super::{DebugAdapter, Link, report};
 use crate::failure::Failure;
 
 impl DebugAdapter<'_> {
@@ -52,13 +52,16 @@ impl DebugAdapter<'_> {
             return;
         }
 
-        if self.target.connected
+        // The halt before the detach is not a stop for the DAP client, which is at its end.
+        self.target.configured = false;
+
+        if self.target.connected()
             && let Err(failure) = self.detach().await
         {
             report(&format!("cannot detach GDB: {}", failure.message));
         }
 
-        self.target.connected = false;
+        self.target.link = Link::Disconnected;
 
         if !self.gdb_ended
             && let Err(failure) = self.execute("-gdb-exit").await
@@ -80,7 +83,7 @@ impl DebugAdapter<'_> {
     ///
     /// The [`Failure`] of a GDB command.
     async fn detach(&mut self) -> Result<(), Failure> {
-        if self.target.running {
+        if self.target.running() {
             self.execute("-exec-interrupt").await?;
             self.wait_stop().await?;
         }
@@ -96,7 +99,7 @@ impl DebugAdapter<'_> {
     pub(super) async fn wait_stop(&mut self) -> Result<(), Failure> {
         let limit = self.limit();
         let wait = async {
-            while self.target.running {
+            while self.target.running() {
                 let input = self.receive().await;
                 self.absorb(input)?;
             }

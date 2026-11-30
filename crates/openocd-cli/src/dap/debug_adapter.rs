@@ -40,18 +40,24 @@ enum Flow {
     End,
 }
 
+/// The connection of GDB to the target and the execution state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Link {
+    /// GDB is not connected to a GDB port.
+    #[default]
+    Disconnected,
+    /// GDB is connected, and the target is halted.
+    Halted,
+    /// GDB is connected, and the target runs: GDB sent `^running` or `*running` after
+    /// the last `*stopped`.
+    Running,
+}
+
 /// What the debug adapter knows about the target behind GDB.
 #[derive(Debug, Clone, Copy, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each field is one fact that a different GDB record or DAP request sets"
-)]
 struct Target {
-    /// GDB is connected to a GDB port.
-    connected: bool,
-
-    /// The last execution record of GDB was `*running`.
-    running: bool,
+    /// The connection and the execution state.
+    link: Link,
 
     /// The DAP client sent `configurationDone`.
     configured: bool,
@@ -112,6 +118,11 @@ pub struct DebugAdapter<'a> {
 
     /// The state of the target.
     target: Target,
+
+    /// The body of the last successful `threads` response. GDB refuses `-thread-info`
+    /// while the target runs (observed with GDB 17.1), and the DAP client then gets this
+    /// list.
+    threads: Value,
 }
 
 impl<'a> DebugAdapter<'a> {
@@ -139,12 +150,12 @@ impl<'a> DebugAdapter<'a> {
             instance: None,
             log: None,
             target: Target {
-                connected: false,
-                running: false,
+                link: Link::Disconnected,
                 configured: false,
                 expect_running: false,
                 thread: None,
             },
+            threads: Value::Null,
         }
     }
 
@@ -304,7 +315,7 @@ impl<'a> DebugAdapter<'a> {
     fn gdb_end(&mut self) -> Result<(), Failure> {
         let was_running = !self.gdb_ended && self.gdb.is_some();
         self.gdb_ended = true;
-        self.target.connected = false;
+        self.target.link = Link::Disconnected;
 
         if was_running && self.initialized {
             report("GDB ended");
@@ -449,6 +460,25 @@ impl<'a> DebugAdapter<'a> {
         protocol::write_message(&mut io::stdout().lock(), &json)?;
 
         Ok(())
+    }
+}
+
+impl Target {
+    /// Reports if GDB is connected to a GDB port.
+    const fn connected(&self) -> bool {
+        !matches!(self.link, Link::Disconnected)
+    }
+
+    /// Reports if the target runs.
+    const fn running(&self) -> bool {
+        matches!(self.link, Link::Running)
+    }
+
+    /// Records that the target halted, when GDB is connected.
+    fn halted(&mut self) {
+        if self.connected() {
+            self.link = Link::Halted;
+        }
     }
 }
 

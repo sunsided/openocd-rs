@@ -21,7 +21,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::DebugAdapter;
+use super::{DebugAdapter, Link};
 use crate::dap::config;
 use crate::dap::mi::{self, Tuple};
 use crate::failure::{Failure, Kind};
@@ -29,6 +29,11 @@ use crate::failure::{Failure, Kind};
 /// The commands that flush the register cache of GDB, the newest name first. GDB 12
 /// renamed `flushregs` (observed with GDB 17.1: the old name gives a warning).
 const FLUSH_COMMANDS: [&str; 2] = ["maintenance flush register-cache", "flushregs"];
+
+/// The text of the error of `-stack-list-frames` for a first frame after the last
+/// frame (observed with GDB 17.1). A DAP client asks for more frames until it gets
+/// fewer than it asked for, thus this is an empty page and not an error.
+const NO_MORE_FRAMES: &str = "Not enough frames in stack";
 
 /// The thread that the debug adapter reports when GDB gives no thread number.
 const DEFAULT_THREAD: i64 = 1;
@@ -187,11 +192,18 @@ impl DebugAdapter<'_> {
         self.target.expect_running = true;
         let result = self.execute(command).await;
 
-        if result.is_err() {
-            self.target.expect_running = false;
+        // `^running` arrives before `*running`. A request in the queue between them must
+        // see the target as running.
+        match result {
+            Ok(_) => {
+                self.target.link = Link::Running;
+                Ok(())
+            }
+            Err(failure) => {
+                self.target.expect_running = false;
+                Err(failure)
+            }
         }
-
-        result.map(drop)
     }
 
     /// Answers `restart`: resets and halts the target through OpenOCD. The DAP event
@@ -203,7 +215,7 @@ impl DebugAdapter<'_> {
     async fn reset(&mut self) -> Result<Value, Failure> {
         self.require_connection()?;
 
-        if self.target.running {
+        if self.target.running() {
             self.execute("-exec-interrupt").await?;
             self.wait_stop().await?;
         }
@@ -271,9 +283,15 @@ impl DebugAdapter<'_> {
 
         let results = self
             .execute(&format!("-stack-list-frames --thread {thread}{range}"))
-            .await?;
+            .await;
 
-        Ok(json!({ "stackFrames": frames(&results, thread) }))
+        match results {
+            Ok(results) => Ok(json!({ "stackFrames": frames(&results, thread) })),
+            Err(failure) if failure.message.contains(NO_MORE_FRAMES) => {
+                Ok(json!({ "stackFrames": [] }))
+            }
+            Err(failure) => Err(failure),
+        }
     }
 
     /// Checks that GDB is connected to a target.
@@ -282,7 +300,7 @@ impl DebugAdapter<'_> {
     ///
     /// A usage [`Failure`] before `launch` or `attach`.
     fn require_connection(&self) -> Result<(), Failure> {
-        if self.target.connected {
+        if self.target.connected() {
             Ok(())
         } else {
             Err(Failure::new(
@@ -298,7 +316,7 @@ impl DebugAdapter<'_> {
     ///
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_running(&mut self) -> Result<(), Failure> {
-        self.target.running = true;
+        self.target.link = Link::Running;
 
         if std::mem::take(&mut self.target.expect_running) || !self.target.configured {
             return Ok(());
@@ -318,7 +336,7 @@ impl DebugAdapter<'_> {
     ///
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_stopped(&mut self, results: &Tuple) -> Result<(), Failure> {
-        self.target.running = false;
+        self.target.halted();
 
         if let Some(thread) = results.text("thread-id").and_then(|id| id.parse().ok()) {
             self.target.thread = Some(thread);
@@ -336,7 +354,7 @@ impl DebugAdapter<'_> {
                 self.event("stopped", stopped_body(&reason, thread, all))
             }
             Stop::Exited(code) => {
-                self.target.connected = false;
+                self.target.link = Link::Disconnected;
                 self.event("exited", json!({ "exitCode": code.unwrap_or(0) }))?;
                 self.event("terminated", Value::Null)
             }
@@ -345,7 +363,7 @@ impl DebugAdapter<'_> {
 
     /// Returns the `stopped` event for `configurationDone` when the target is halted.
     pub(super) fn entry_stop(&self) -> Option<Value> {
-        if !self.target.connected || self.target.running {
+        if self.target.link != Link::Halted {
             return None;
         }
 

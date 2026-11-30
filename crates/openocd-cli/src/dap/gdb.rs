@@ -123,6 +123,11 @@ impl Gdb {
         Ok(token)
     }
 
+    /// Reports if the GDB process has ended.
+    pub fn has_ended(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
     /// Waits until GDB ends, at most [`EXIT_LIMIT`], then kills it.
     ///
     /// The caller sends `-gdb-exit` first.

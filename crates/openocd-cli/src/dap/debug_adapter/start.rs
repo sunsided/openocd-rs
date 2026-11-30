@@ -2,19 +2,29 @@
 //! `attach`, `configurationDone`, and `threads`.
 
 use std::path::Path;
+use std::time::Duration;
+
+use async_io::Timer;
 
 use openocd::client::ProgramOptions;
 use openocd::process::Port;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::DebugAdapter;
+use super::{DebugAdapter, Link};
 use crate::cli::Plan;
 use crate::dap::config::{self, Attach, Launch};
 use crate::dap::gdb::{self, Gdb};
 use crate::dap::mi::{self, Tuple};
 use crate::failure::{Failure, Kind};
 use crate::instance::{Instance, Setup, limited};
+
+/// The interval of the checks for the end of a GDB whose first command failed.
+const START_END_POLL: Duration = Duration::from_millis(50);
+
+/// The number of checks for the end of GDB: together 1 second. An end in this time shows
+/// a GDB that refused `-i=mi3`.
+const START_END_POLLS: u32 = 20;
 
 /// The DAP capabilities of the debug adapter. Each other capability is off.
 #[derive(Debug, Serialize)]
@@ -84,7 +94,9 @@ impl DebugAdapter<'_> {
         let version = self.execute("-gdb-version").await;
         let text = self.capture.take().unwrap_or_default();
 
-        if self.gdb_ended {
+        // A GDB that refused `-i=mi3` ends at once. The first write can then fail before
+        // the end of its output arrives.
+        if version.is_err() && (self.gdb_ended || self.gdb_ends_soon().await) {
             return Err(Failure::new(
                 Kind::Other,
                 format!(
@@ -100,6 +112,23 @@ impl DebugAdapter<'_> {
         self.execute("-gdb-set mi-async on").await?;
 
         Ok(())
+    }
+
+    /// Reports if GDB ends in [`START_END_POLLS`] checks.
+    async fn gdb_ends_soon(&mut self) -> bool {
+        let Some(gdb) = self.gdb.as_mut() else {
+            return true;
+        };
+
+        for _ in 0..START_END_POLLS {
+            if gdb.has_ended() {
+                return true;
+            }
+
+            Timer::after(START_END_POLL).await;
+        }
+
+        gdb.has_ended()
     }
 
     /// Answers `launch`: starts a session with a GDB port, writes the program to flash
@@ -163,7 +192,7 @@ impl DebugAdapter<'_> {
             return Err(Failure::new(Kind::Usage, "send initialize first"));
         }
 
-        if self.target.connected || self.instance.is_some() {
+        if self.target.connected() || self.instance.is_some() {
             return Err(Failure::new(
                 Kind::Usage,
                 "the debug run has started already",
@@ -222,8 +251,7 @@ impl DebugAdapter<'_> {
             .await?;
 
         // GDB stops the target when it connects.
-        self.target.connected = true;
-        self.target.running = false;
+        self.target.link = Link::Halted;
         self.defer("initialized", Value::Null);
 
         Ok(Value::Null)
@@ -242,19 +270,24 @@ impl DebugAdapter<'_> {
     }
 
     /// Answers `threads` with the threads of GDB. Before the connection the list is
-    /// empty.
+    /// empty. While the target runs, the list is the one of the last stop.
     ///
     /// # Errors
     ///
     /// The [`Failure`] of `-thread-info`.
     pub(super) async fn threads(&mut self) -> Result<Value, Failure> {
-        if !self.target.connected {
+        if !self.target.connected() {
             return Ok(json!({ "threads": [] }));
         }
 
-        let results = self.execute("-thread-info").await?;
+        if self.target.running() && !self.threads.is_null() {
+            return Ok(self.threads.clone());
+        }
 
-        Ok(json!({ "threads": thread_list(&results) }))
+        let results = self.execute("-thread-info").await?;
+        self.threads = json!({ "threads": thread_list(&results) });
+
+        Ok(self.threads.clone())
     }
 }
 

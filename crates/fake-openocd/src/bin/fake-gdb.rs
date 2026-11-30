@@ -18,7 +18,8 @@
 //! | `no-mi3` | refuses `-i=mi3` as a GDB before version 9 does, and ends with exit code 1 |
 //!
 //! Without `-gdb-set mi-async on`, `-exec-interrupt` fails while the target runs. A real
-//! GDB does not read commands in that state.
+//! GDB does not read commands in that state. As GDB 17.1 does, `-thread-info` fails while
+//! the target runs, and `-stack-list-frames` fails for a first frame after the stack.
 
 #![forbid(unsafe_code)]
 
@@ -134,6 +135,12 @@ impl Fake {
             "-gdb-exit" => vec![format!("{token}^exit")],
             "-target-select" => self.connect(token, rest),
             "-thread-info" => vec![self.threads(token)],
+            "-stack-list-frames" if past_the_stack(rest) => {
+                vec![error(
+                    token,
+                    "-stack-list-frames: Not enough frames in stack.",
+                )]
+            }
             "-stack-list-frames" => vec![format!(
                 r#"{token}^done,stack=[frame={{level="0",addr="0x08000100",func="main",file="main.c",fullname="/src/main.c",line="10",arch="armv7e-m"}},frame={{level="1",addr="0x08000080",func="Reset_Handler",arch="armv7e-m"}}]"#
             )],
@@ -189,10 +196,15 @@ impl Fake {
             return format!("{token}^done,threads=[]");
         }
 
-        let state = if self.running { "running" } else { "stopped" };
+        if self.running {
+            return error(
+                token,
+                "Cannot execute this command while the target is running.",
+            );
+        }
 
         format!(
-            r#"{token}^done,threads=[{{id="1",target-id="Remote target",{FRAME},state="{state}"}}],current-thread-id="1""#
+            r#"{token}^done,threads=[{{id="1",target-id="Remote target",{FRAME},state="stopped"}}],current-thread-id="1""#
         )
     }
 
@@ -274,6 +286,15 @@ impl Fake {
             )
         })
     }
+}
+
+/// Reports if the arguments of `-stack-list-frames` start after the two frames of the
+/// fake stack, as `--thread 1 20 39` does.
+fn past_the_stack(rest: &str) -> bool {
+    rest.split_whitespace()
+        .nth(2)
+        .and_then(|low| low.parse::<u32>().ok())
+        .is_some_and(|low| low >= 2)
 }
 
 /// Returns an error record with `message`.

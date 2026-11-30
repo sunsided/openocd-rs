@@ -282,19 +282,11 @@ fn initialize_starts_gdb() {
     let capabilities = dap.initialize();
 
     assert_eq!(capabilities["supportsConfigurationDoneRequest"], true);
-    assert!(
-        dap.stderr().contains("gdb: 1-gdb-version"),
-        "{}",
-        dap.stderr()
-    );
-    assert!(
-        dap.stderr().contains("gdb: 2-gdb-set mi-async on"),
-        "{}",
-        dap.stderr()
-    );
+    dap.wait_stderr("gdb: 1-gdb-version");
+    dap.wait_stderr("gdb: 2-gdb-set mi-async on");
     assert_eq!(dap.success("threads", &json!({})), json!({ "threads": [] }));
     assert_eq!(dap.close_input(), Some(0));
-    assert!(dap.stderr().contains("-gdb-exit"), "{}", dap.stderr());
+    dap.wait_stderr("-gdb-exit");
 }
 
 /// A GDB before version 9 is refused with a clear message.
@@ -356,14 +348,13 @@ fn attach_and_disconnect() {
     assert_eq!(dap.success("disconnect", &json!({})), Value::Null);
     assert_eq!(dap.wait(), Some(0));
 
-    let stderr = dap.stderr();
     for expected in [
         r#"-file-exec-and-symbols "/src/fw.elf""#,
         "-target-select extended-remote",
         "-target-detach",
         "-gdb-exit",
     ] {
-        assert!(stderr.contains(expected), "{expected} is absent: {stderr}");
+        dap.wait_stderr(expected);
     }
 }
 
@@ -384,7 +375,7 @@ fn attach_to_a_closed_port_fails() {
 
 /// An unknown request and a message that is not JSON give no end of the debug adapter.
 #[test]
-fn bad_requests_do_not_stop_the_adapter() {
+fn bad_requests_do_not_stop_the_debug_adapter() {
     let mut dap = Dap::fake(&[]);
     dap.initialize();
 
@@ -399,7 +390,7 @@ fn bad_requests_do_not_stop_the_adapter() {
     assert!(message.contains("evaluate"), "{message}");
     assert!(launch.contains("-x"), "{launch}");
     assert!(flash.contains("flash needs program"), "{flash}");
-    assert!(dap.stderr().contains("not JSON"), "{}", dap.stderr());
+    dap.wait_stderr("not JSON");
     assert_eq!(dap.close_input(), Some(0));
 }
 
@@ -426,14 +417,11 @@ fn launch_starts_a_session_for_gdb() {
     dap.event("initialized");
     dap.success("configurationDone", &json!({}));
 
-    let stderr = dap.stderr();
-    let port = session_gdb_port(&stderr);
-    assert!(
-        stderr.contains(&format!(
-            r#"-target-select extended-remote "127.0.0.1:{port}""#
-        )),
-        "{stderr}"
-    );
+    dap.wait_stderr(" for gdb connections");
+    let port = session_gdb_port(&dap.stderr());
+    dap.wait_stderr(&format!(
+        r#"-target-select extended-remote "127.0.0.1:{port}""#
+    ));
 
     dap.success("disconnect", &json!({ "terminateDebuggee": true }));
     assert_eq!(dap.wait(), Some(0));
@@ -448,6 +436,7 @@ fn end_of_input_stops_the_session() {
     dap.initialize();
     dap.success("launch", &json!({ "openocdArgs": ["-c", "init"] }));
     dap.event("initialized");
+    dap.wait_stderr(" for gdb connections");
     let port = session_gdb_port(&dap.stderr());
 
     assert_eq!(dap.close_input(), Some(0), "{}", dap.stderr());
@@ -462,6 +451,7 @@ fn terminate_signal_stops_the_session() {
     let mut dap = Dap::with_fake_openocd();
     dap.initialize();
     dap.success("launch", &json!({ "openocdArgs": ["-c", "init"] }));
+    dap.wait_stderr(" for gdb connections");
     let port = session_gdb_port(&dap.stderr());
 
     let kill = Command::new("kill")
@@ -532,7 +522,7 @@ fn steps_give_stops() {
         let stop = dap.event("stopped");
 
         assert_eq!(stop["reason"], "step", "{request}: {stop}");
-        assert!(dap.stderr().contains(command), "{command} is absent");
+        dap.wait_stderr(command);
     }
 
     assert_eq!(dap.close_input(), Some(0));
@@ -555,11 +545,7 @@ fn stack_trace_has_the_source() {
     assert_eq!(frames[0]["line"], 10);
     assert_eq!(frames[0]["source"]["path"], "/src/main.c");
     assert_eq!(frames[1]["line"], 0);
-    assert!(
-        dap.stderr().contains("-stack-list-frames --thread 1 0 19"),
-        "{}",
-        dap.stderr()
-    );
+    dap.wait_stderr("-stack-list-frames --thread 1 0 19");
     assert_eq!(dap.close_input(), Some(0));
 }
 
@@ -579,13 +565,12 @@ fn restart_resets_the_target() {
     };
 
     assert_eq!(stop["reason"], "entry", "{stop}");
-    let stderr = dap.stderr();
     for expected in [
         "-exec-interrupt",
         r#"-interpreter-exec console "monitor reset halt""#,
         r#"-interpreter-exec console "maintenance flush register-cache""#,
     ] {
-        assert!(stderr.contains(expected), "{expected} is absent: {stderr}");
+        dap.wait_stderr(expected);
     }
     assert_eq!(dap.close_input(), Some(0));
 }
@@ -601,11 +586,65 @@ fn disconnect_halts_a_running_target() {
     dap.success("disconnect", &json!({}));
 
     assert_eq!(dap.wait(), Some(0));
+    dap.wait_stderr("-gdb-exit");
     let stderr = dap.stderr();
     let interrupt = stderr.find("-exec-interrupt").expect(&stderr);
     let detach = stderr.find("-target-detach").expect(&stderr);
     assert!(interrupt < detach, "{stderr}");
     assert!(!stderr.contains("cannot detach"), "{stderr}");
+}
+
+/// While the target runs, GDB refuses `-thread-info`. `threads` then gives the list of
+/// the last stop.
+#[test]
+fn threads_while_running_come_from_the_last_stop() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+    let halted = dap.success("threads", &json!({}));
+
+    dap.success("continue", &json!({ "threadId": 1 }));
+    let running = dap.success("threads", &json!({}));
+
+    assert_eq!(running, halted);
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// A page of `stackTrace` after the last frame is empty, as a DAP client expects.
+#[test]
+fn stack_trace_after_the_last_frame_is_empty() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    let body = dap.success(
+        "stackTrace",
+        &json!({ "threadId": 1, "startFrame": 20, "levels": 20 }),
+    );
+
+    assert_eq!(body, json!({ "stackFrames": [] }));
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `launch` with `flash` asks OpenOCD to write the program. The stand-in gives no valid
+/// reply to the capability check of `program`, so the request fails after the session
+/// started. `disconnect` still stops the session.
+#[test]
+fn failed_flash_still_stops_the_session() {
+    let mut dap = Dap::with_fake_openocd();
+    dap.initialize();
+
+    let message = dap.failure(
+        "launch",
+        &json!({ "openocdArgs": ["-c", "init"], "program": "fw.elf", "flash": true }),
+    );
+    dap.wait_stderr(" for gdb connections");
+    let port = session_gdb_port(&dap.stderr());
+
+    assert!(message.contains("flash"), "{message}");
+    assert!(!dap.stderr().contains("-target-select"), "{}", dap.stderr());
+    dap.success("disconnect", &json!({}));
+    assert_eq!(dap.wait(), Some(0));
+    dap.wait_stderr("openocd: shutdown command invoked");
+    wait_until("the stand-in is gone", || !accepts(port));
 }
 
 /// Run control before `attach` is refused, and nothing reaches GDB.
