@@ -28,16 +28,30 @@
 //! [`TclClient`] prevents this: it refuses all subsequent requests with
 //! [`Error::Poisoned`]. Open a new connection after a timeout.
 //!
+//! # Connections and timeouts
+//!
+//! Two optional features supply TCP connections and a timeout, so that a program does not
+//! have to write them:
+//!
+//! - `async-net`: [`async_net`] works with each executor.
+//! - `tokio`: [`tokio`] uses the tokio runtime.
+//!
 //! # Security
 //!
 //! Tcl-RPC has no authentication and no encryption. Keep the port on localhost.
 
+#[cfg(feature = "async-net")]
+pub mod async_net;
 mod client;
 mod error;
 mod frame;
 mod notification;
 #[cfg(test)]
 mod script;
+#[cfg(all(test, any(feature = "async-net", feature = "tokio")))]
+mod test_server;
+#[cfg(feature = "tokio")]
+pub mod tokio;
 mod wrap;
 
 pub use client::TclClient;

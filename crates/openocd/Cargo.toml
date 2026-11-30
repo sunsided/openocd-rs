@@ -16,11 +16,22 @@ all-features = true
 # Renders the mermaid diagrams in the docs.
 rustdoc-args = ["--html-in-header", "docs/mermaid.html"]
 
+[features]
+# `tcl::async_net`: connections and timeouts that work with each executor.
+async-net = ["dep:async-io", "dep:async-net"]
+# `tcl::tokio`: connections and timeouts for the tokio runtime.
+tokio = ["dep:tokio", "dep:tokio-util"]
+
 [dependencies]
+async-io = { workspace = true, optional = true }
+async-net = { workspace = true, optional = true }
 futures-lite.workspace = true
+tokio = { workspace = true, optional = true, features = ["net", "time"] }
+tokio-util = { workspace = true, optional = true, features = ["compat"] }
 
 [dev-dependencies]
 async-net.workspace = true
+tokio = { workspace = true, features = ["rt"] }
 
 [lints]
 workspace = true
