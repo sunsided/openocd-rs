@@ -88,6 +88,10 @@ where
     /// The command leaves the global variables `::openocd_rs_rc` and `::openocd_rs_out`
     /// in the interpreter.
     ///
+    /// The command `shutdown` stops OpenOCD, but reports the return code `-600`. Thus this
+    /// method returns [`Error::Command`] for it. Use [`TclClient::execute_raw`] to shut
+    /// down: it returns an empty reply. OpenOCD closes the connection in both cases.
+    ///
     /// # Errors
     ///
     /// - [`Error::Command`] when OpenOCD reports a failure. The client stays usable.
@@ -139,10 +143,16 @@ where
     ///
     /// # Errors
     ///
-    /// [`Error::Poisoned`], [`Error::Io`], [`Error::Disconnected`], [`Error::FrameTooLarge`].
+    /// [`Error::Poisoned`], [`Error::RequestTooLarge`], [`Error::Io`],
+    /// [`Error::Disconnected`], [`Error::FrameTooLarge`].
     async fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>, Error> {
         if self.poisoned {
             return Err(Error::Poisoned);
+        }
+
+        let len = request.len().saturating_add(1);
+        if len >= MAX_REQUEST {
+            return Err(Error::RequestTooLarge { len });
         }
 
         self.poisoned = true;
@@ -158,20 +168,14 @@ where
     }
 }
 
-/// Makes sure that OpenOCD reads `request` as exactly one complete request.
+/// Makes sure that OpenOCD reads `command` as one complete command.
 ///
 /// # Errors
 ///
-/// - [`Error::InvalidCommand`] when the request contains the byte `0x1a` or `0x00`.
-/// - [`Error::RequestTooLarge`] when the request does not fit in [`MAX_REQUEST`].
-fn validate(request: &str) -> Result<(), Error> {
-    if request.bytes().any(|byte| byte == TERMINATOR || byte == 0) {
+/// [`Error::InvalidCommand`] when the command contains the byte `0x1a` or `0x00`.
+fn validate(command: &str) -> Result<(), Error> {
+    if command.bytes().any(|byte| byte == TERMINATOR || byte == 0) {
         return Err(Error::InvalidCommand);
-    }
-
-    let len = wrap(request).len().saturating_add(1);
-    if len >= MAX_REQUEST {
-        return Err(Error::RequestTooLarge { len });
     }
 
     Ok(())
@@ -237,14 +241,28 @@ mod tests {
     #[test]
     fn oversize_request_is_not_sent() {
         let mut client = client_with(&[]);
-        let command = "x".repeat(MAX_REQUEST);
+        let command = "x".repeat(MAX_REQUEST - 1);
 
         assert!(matches!(
             block_on(client.execute_raw(&command)),
+            Err(Error::RequestTooLarge { len: MAX_REQUEST })
+        ));
+        assert!(matches!(
+            block_on(client.execute(&command)),
             Err(Error::RequestTooLarge { .. })
         ));
         assert!(!client.is_poisoned());
         assert_eq!(client.into_inner().written, b"");
+    }
+
+    /// The longest permitted request is sent complete.
+    #[test]
+    fn largest_request_is_sent() {
+        let mut client = client_with(&[b"ok\x1a"]);
+        let command = "x".repeat(MAX_REQUEST - 2);
+
+        assert_eq!(block_on(client.execute_raw(&command)).unwrap(), "ok");
+        assert_eq!(client.into_inner().written.len(), MAX_REQUEST - 1);
     }
 
     /// A reply that is not UTF-8 is an error, and the client stays usable.
