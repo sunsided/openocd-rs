@@ -1,11 +1,16 @@
 # openocd-rs
 
+[![CI](https://github.com/sunsided/openocd-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/sunsided/openocd-rs/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/sunsided/openocd-rs/graph/badge.svg)](https://codecov.io/gh/sunsided/openocd-rs)
+[![License](https://img.shields.io/badge/license-EUPL--1.2%20OR%20MIT%20OR%20Apache--2.0-blue)](https://github.com/sunsided/openocd-rs#licence)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
+
 A Rust control plane for [OpenOCD](https://openocd.org/). The crates talk to a separate
 OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 
 | Crate | Purpose | State |
 |---|---|---|
-| [`openocd`](crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client in progress |
+| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client in progress |
 | `openocd-cli` | Command line tool | Planned |
 
 ## Example
