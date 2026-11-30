@@ -1,0 +1,8 @@
+{
+    name tcl
+    port 16672
+}
+{
+    name telnet
+    port 34925
+}

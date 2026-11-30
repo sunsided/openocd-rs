@@ -251,6 +251,22 @@ mod tests {
         assert_eq!(esp.build(), Some("2024-03-18-18:25"));
     }
 
+    /// The `version` replies of upstream master and of the Espressif fork, as observed.
+    /// `openocd --version` writes the same line.
+    #[test]
+    fn observed_variants() {
+        let master = include_str!("../client/fixtures/master/version.txt");
+        let master = Version::parse(master).unwrap();
+        assert_eq!(master.number(), Some(number(0, 12, 0)));
+        assert_eq!(master.suffix(), Some("+dev-02836-gdc0165277"));
+        assert!(!master.is_plain_release());
+
+        let esp = Version::parse(include_str!("../client/fixtures/esp32/version.txt")).unwrap();
+        assert_eq!(esp.number(), Some(number(0, 12, 0)));
+        assert_eq!(esp.suffix(), Some("-esp32-20260831"));
+        assert_eq!(esp.build(), Some("2026-08-31-22:04"));
+    }
+
     /// Two numbers are sufficient. Text without numbers stays in the suffix.
     #[test]
     fn unusual_numbers() {

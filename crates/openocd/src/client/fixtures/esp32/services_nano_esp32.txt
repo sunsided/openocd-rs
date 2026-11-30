@@ -1,0 +1,9 @@
+{
+    name tcl
+    port 46920
+}
+{
+    name gdb
+    port 3335
+    target esp32s3.cpu0
+}

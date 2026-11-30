@@ -5,7 +5,7 @@
 
 use serde_json::json;
 
-use super::server::{NO_CAPABILITIES, Script, Server};
+use super::server::{NO_CAPABILITIES, PROBE_START, Script, Server};
 use super::tool::ocdctl;
 
 /// Returns the commands that arrived after the capability probe.
@@ -13,7 +13,7 @@ fn after_probe(server: &Server) -> Vec<String> {
     let requests = server.requests();
     let (probe, rest) = requests.split_first().unwrap();
 
-    assert!(probe.starts_with("list [info commands"), "{probe}");
+    assert!(probe.starts_with(PROBE_START), "{probe}");
 
     rest.to_vec()
 }

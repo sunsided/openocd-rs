@@ -1,0 +1,4 @@
+The following transports are available:
+	jtag
+	swd
+	swim

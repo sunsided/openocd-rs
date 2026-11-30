@@ -1,0 +1,34 @@
+angie           { jtag }
+arm-jtag-ew     { jtag }
+buspirate       { jtag swd }
+ch347           { jtag swd }
+cklink          { jtag }
+cmsis-dap       { jtag swd }
+dmem            { swd }
+dummy           { jtag }
+jtag_esp_remote { jtag }
+esp_usb_jtag    { jtag }
+ft232r          { jtag }
+ftdi            { jtag swd }
+hla             { jtag swd }
+jlink           { jtag swd }
+jtag_dpi        { jtag }
+jtag_vpi        { jtag }
+kitprog         { swd }
+linuxspidev     { swd }
+opendous        { jtag }
+osbdm           { jtag }
+remote_bitbang  { jtag swd }
+rlink           { jtag }
+rshim           { swd }
+st-link         { jtag swd swim }
+sysfsgpio       { jtag swd }
+ulink           { jtag }
+usb_blaster     { jtag }
+usbprog         { jtag }
+vdebug          { jtag swd }
+vsllink         { jtag swd }
+xds110          { jtag swd }
+xlnx_pcie_xvc   { jtag swd }
+xlnx_axi_xvc    { jtag swd }
+xvc             { jtag }

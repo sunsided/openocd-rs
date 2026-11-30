@@ -27,6 +27,13 @@ const UNKNOWN_COMMAND: &str = "invalid command name ";
 /// Commands that OpenOCD implements as Jim Tcl commands give the return code `1` and a
 /// text. This type has a variant for each failure that has a stable code or a stable
 /// text. All other failures are [`Error::Command`] with the text as it is.
+///
+/// Upstream master (since commit `d2aeb5fcc`, 2025-11-22) and the Espressif fork
+/// `v0.12.0-esp32-20260831` give the return code `1` for each failed command. Upstream
+/// puts the OpenOCD error code into the Tcl variable `errorCode` instead, which the client
+/// does not read. Thus on these variants the codes `-304` and `-311` do not occur, and
+/// [`Error::TargetNotHalted`] and [`Error::TargetNotExamined`] do not occur either.
+/// Observed: `mdw 0 2` gives `-4` on 0.12.0 and `1` on the newer variants.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {

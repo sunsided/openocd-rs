@@ -7,8 +7,8 @@ use crate::tcl::parse_list;
 
 /// The commands that the probe asks for, in the order of the reply.
 ///
-/// These names go into the glob pattern of `info commands` without quoting. Thus they
-/// must be constants of this crate, without glob characters and without braces.
+/// These names go into braces without quoting. Thus they must be constants of this crate,
+/// without braces and without a backslash.
 const PROBED: [&str; 8] = [
     "read_memory",
     "write_memory",
@@ -22,8 +22,14 @@ const PROBED: [&str; 8] = [
 
 /// The commands that one OpenOCD instance has.
 ///
-/// The client finds each value with `info commands <name>`. It does not derive a value
-/// from the version of OpenOCD. The probe does not touch a target.
+/// The client finds each value with the Jim Tcl command `exists -command <name>`. It does
+/// not derive a value from the version of OpenOCD. The probe does not touch a target.
+///
+/// The probe does not use `info commands <name>`: from jimtcl 0.84 on (commit `08de803`),
+/// `info commands` leaves out each command whose name has a space, for example
+/// `rtt server start`. Observed with upstream OpenOCD built with its bundled jimtcl 0.84.
+/// `exists -command` finds these commands in jimtcl 0.83 and 0.84. See
+/// `docs/compatibility.md`.
 ///
 /// OpenOCD registers some commands late. The target commands exist only after the first
 /// target is made, and the `flash` commands that touch a flash bank exist only when a
@@ -32,7 +38,8 @@ const PROBED: [&str; 8] = [
 ///
 /// Observed on OpenOCD 0.12.0 with a `testee` target: `read_memory`, `write_memory`,
 /// `get_reg`, `set_reg` and `rtt server start` are present. `rtt setup`,
-/// `flash write_image` and `services` are absent.
+/// `flash write_image` and `services` are absent. Upstream master (2026-11) and the
+/// Espressif fork `v0.12.0-esp32-20260831` have `services` too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 #[expect(
@@ -67,7 +74,8 @@ pub struct Capabilities {
     /// `flash erase_sector` and `flash erase_address`.
     pub flash_write_image: bool,
 
-    /// The command `services` exists. OpenOCD 0.12.0 does not have it.
+    /// The command `services` exists. OpenOCD 0.12.0 does not have it. Upstream added it
+    /// after 0.12.0 (commit `43441cd83`). See [`Client::services`].
     pub services: bool,
 }
 
@@ -92,20 +100,20 @@ where
 
     /// Asks the OpenOCD instance for its capabilities and stores the result.
     ///
-    /// Sends one request. It contains `[info commands {<name>}]` for each field of
+    /// Sends one request. It contains `[exists -command {<name>}]` for each field of
     /// [`Capabilities`], in a Tcl `list` command:
     ///
     /// ```text
-    /// list [info commands {read_memory}] [info commands {write_memory}] ...
+    /// list [exists -command {read_memory}] [exists -command {write_memory}] ...
     /// ```
     ///
-    /// An element of the reply is empty when the command is absent. Observed on OpenOCD
-    /// 0.12.0.
+    /// An element of the reply is `1` when the command exists and `0` when it is absent.
+    /// Observed on OpenOCD 0.12.0, upstream master and the Espressif fork.
     ///
     /// # Errors
     ///
-    /// [`Error::UnexpectedReply`] when the reply is not a list with one element for each
-    /// probed command. See [`Error`] for the other errors.
+    /// [`Error::UnexpectedReply`] when the reply is not a list of `0` and `1` with one
+    /// element for each probed command. See [`Error`] for the other errors.
     pub async fn probe_capabilities(&mut self) -> Result<Capabilities, Error> {
         let command = probe_command();
         let reply = self.run(&command).await?;
@@ -139,13 +147,18 @@ where
 
 /// Reads the reply of the probe: one list element for each name in [`PROBED`].
 ///
-/// Returns `None` when the text is not a Tcl list of that length.
+/// Returns `None` when the text is not a Tcl list of that length, or when an element is
+/// not `0` or `1`.
 fn parse_probe(reply: &str) -> Option<Capabilities> {
     let present: Vec<bool> = parse_list(reply)
         .ok()?
         .iter()
-        .map(|element| !element.is_empty())
-        .collect();
+        .map(|element| match element.as_str() {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
 
     let [
         read_memory,
@@ -178,7 +191,7 @@ fn probe_command() -> String {
     let mut command = String::from("list");
 
     for name in PROBED {
-        command.push_str(" [info commands {");
+        command.push_str(" [exists -command {");
         command.push_str(name);
         command.push_str("}]");
     }
@@ -192,11 +205,10 @@ mod tests {
     use super::*;
 
     /// The reply of OpenOCD 0.12.0 with a `testee` target, as observed.
-    const WITH_TARGET: &str =
-        "0 read_memory write_memory get_reg set_reg {} {{rtt server start}} {} {}";
+    const WITH_TARGET: &str = "0 1 1 1 1 0 1 0 0";
 
     /// The reply of OpenOCD 0.12.0 without a target, as observed.
-    const WITHOUT_TARGET: &str = "0 {} {} {} {} {} {{rtt server start}} {} {}";
+    const WITHOUT_TARGET: &str = "0 0 0 0 0 0 1 0 0";
 
     /// The observed reply with a target gives the documented values.
     #[test]
@@ -234,6 +246,26 @@ mod tests {
         assert_sent(client, &[PROBE]);
     }
 
+    /// Upstream master and the Espressif fork have `services`, and the probe finds the RTT
+    /// server although its name has spaces. The replies are the observed fixtures.
+    #[test]
+    fn probe_of_newer_variants() {
+        for reply in [
+            include_str!("fixtures/master/probe.txt"),
+            include_str!("fixtures/esp32/probe.txt"),
+        ] {
+            let mut client = scripted(None, &[&format!("0 {}", reply.trim_end())]);
+
+            let capabilities = block_on(client.capabilities()).unwrap();
+
+            assert!(capabilities.services, "{reply}");
+            assert!(capabilities.rtt_server, "{reply}");
+            assert!(capabilities.get_reg, "{reply}");
+            assert!(!capabilities.rtt_setup, "{reply}");
+            assert_sent(client, &[PROBE]);
+        }
+    }
+
     /// The second call sends nothing. An explicit probe sends the request again.
     #[test]
     fn probe_is_stored() {
@@ -252,7 +284,14 @@ mod tests {
     /// A reply with the wrong number of elements, or that is not a list, is refused.
     #[test]
     fn malformed_probe_reply() {
-        for reply in ["0 ", "0 a b c", "0 a b c d e f g h i", "0 {a"] {
+        for reply in [
+            "0 ",
+            "0 1 1 1",
+            "0 1 1 1 1 1 1 1 1 1",
+            "0 {1",
+            "0 1 1 1 1 1 1 1 2",
+            "0 read_memory {} {} {} {} {} {} {}",
+        ] {
             let mut client = scripted(None, &[reply]);
 
             assert!(

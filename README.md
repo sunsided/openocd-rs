@@ -138,11 +138,15 @@ MSVC). A cross build from Linux to these targets needs a C cross compiler.
 
 ## Supported OpenOCD versions
 
-The automated tests use OpenOCD 0.12.0 from the Debian package, with the dummy adapter.
-OpenOCD 0.12.0 was also used by hand with two real targets: an Arduino MKR WiFi 1010
-(SAMD21) through a CMSIS-DAP adapter, and an STM32F3Discovery through its ST-LINK/V2.
-Nobody checked other variants, such as upstream master and vendor forks, yet. The typed client
-asks the OpenOCD instance which commands it has, and does not compare version numbers.
+CI runs the live tests, with the dummy adapter, against three OpenOCD builds: 0.12.0 from
+the Ubuntu package, a pinned commit of upstream master and a pinned release of the Espressif
+fork `openocd-esp32`. The
+[compatibility matrix](https://github.com/sunsided/openocd-rs/blob/main/docs/compatibility.md)
+lists the builds and the replies that differ. OpenOCD 0.12.0 was also used by hand with two
+real targets: an Arduino MKR WiFi 1010 (SAMD21) through a CMSIS-DAP adapter, and an
+STM32F3Discovery through its ST-LINK/V2. The Espressif fork was used by hand with an Arduino
+Nano ESP32 (ESP32-S3) through its built-in USB-JTAG. The typed client asks the OpenOCD
+instance which commands it has, and does not compare version numbers.
 
 ## Security
 

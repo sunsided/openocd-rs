@@ -1,0 +1,1 @@
+Open On-Chip Debugger v0.12.0-esp32-20260831 (2026-08-31-22:04)

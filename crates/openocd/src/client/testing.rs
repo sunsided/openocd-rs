@@ -66,10 +66,12 @@ pub(crate) fn none() -> Capabilities {
 ///
 /// The tests compare the wire bytes with this text and not with the output of the code
 /// that builds the command.
-pub(crate) const PROBE: &str = "list [info commands {read_memory}] [info commands {write_memory}] \
-                                [info commands {get_reg}] [info commands {set_reg}] \
-                                [info commands {rtt setup}] [info commands {rtt server start}] \
-                                [info commands {flash write_image}] [info commands {services}]";
+pub(crate) const PROBE: &str = "list [exists -command {read_memory}] \
+                                [exists -command {write_memory}] [exists -command {get_reg}] \
+                                [exists -command {set_reg}] [exists -command {rtt setup}] \
+                                [exists -command {rtt server start}] \
+                                [exists -command {flash write_image}] \
+                                [exists -command {services}]";
 
 /// Builds the request bytes for `command`, as `TclClient::execute` must send them.
 ///

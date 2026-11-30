@@ -310,3 +310,86 @@ jobs:
             kill "$(cat "$RUNNER_TEMP/openocd.pid")" 2> /dev/null || true
             cat "$RUNNER_TEMP/openocd.log"
           fi
+
+  # The same live tests against other OpenOCD builds: the compatibility matrix of
+  # docs/compatibility.md. `scripts/openocd-variant.sh` has the pins and installs each
+  # variant. The job `live` above stays the job for the Ubuntu package (0.12.0).
+  live-variants:
+    name: live tests (OpenOCD ${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [master, esp32]
+    env:
+      TCL_PORT: "6666"
+      OPENOCD_TCL_ADDR: 127.0.0.1:6666
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # GDB for the version check of `ocdctl dap`. libusb and libudev for the binary of the
+      # Espressif fork. The other packages build upstream master.
+      - name: Install GDB and the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends gdb-multiarch \
+            libusb-1.0-0 libudev1 autoconf automake libtool pkg-config texinfo make gcc
+      # The build links against libraries of the runner image, thus the image is in the key.
+      - name: Find the runner image
+        id: image
+        run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Restore OpenOCD
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openocd-${{ matrix.variant }}
+          key: openocd-${{ matrix.variant }}-${{ steps.image.outputs.id }}-${{ hashFiles('scripts/openocd-variant.sh') }}
+      - name: Install OpenOCD
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh scripts/openocd-variant.sh "$VARIANT" "$HOME/openocd-$VARIANT"
+      - name: Put OpenOCD on PATH
+        run: |
+          echo "$HOME/openocd-$VARIANT/bin" >> "$GITHUB_PATH"
+          "$HOME/openocd-$VARIANT/bin/openocd" --version
+      - name: Start OpenOCD
+        shell: bash
+        run: |
+          openocd -c "adapter driver dummy" -c "tcl_port $TCL_PORT" \
+            -c "gdb_port disabled" -c "telnet_port disabled" \
+            > "$RUNNER_TEMP/openocd.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/openocd.pid"
+      - name: Wait for the Tcl port
+        shell: bash
+        run: |
+          pid="$(cat "$RUNNER_TEMP/openocd.pid")"
+          for _ in $(seq 1 30); do
+            if (exec 3<> "/dev/tcp/127.0.0.1/$TCL_PORT") 2> /dev/null; then
+              echo "OpenOCD accepts connections on port $TCL_PORT"
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2> /dev/null; then
+              echo "OpenOCD stopped before the Tcl port opened"
+              break
+            fi
+            sleep 1
+          done
+          echo "OpenOCD did not open port $TCL_PORT. Log:"
+          cat "$RUNNER_TEMP/openocd.log"
+          exit 1
+      - run: cargo test --workspace --all-features -- --ignored --skip hardware_
+      - name: Stop OpenOCD
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/openocd.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/openocd.pid")" 2> /dev/null || true
+            cat "$RUNNER_TEMP/openocd.log"
+          fi
