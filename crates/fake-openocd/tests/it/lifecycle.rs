@@ -479,10 +479,9 @@ fn log_flood_does_not_block() {
         let bytes: usize = tail.iter().map(|line| line.text().len()).sum();
         assert!(tail.len() <= TAIL_LINES, "{} lines", tail.len());
         assert!(bytes <= TAIL_BYTES, "{bytes} bytes");
-        assert!(
-            tail.iter().any(|line| line.text().contains("Listening on")),
-            "the tail has the newest lines"
-        );
+        // No check that the port line is in the tail: the reader reads both pipes at
+        // the same time, so lines of the standard output can come after the port line
+        // and push it out of the tail (seen once on Windows, #118).
 
         assert!(lines.dropped() > 0, "the queue lost its oldest lines");
         let queued = std::iter::from_fn(|| lines.try_next()).count();
