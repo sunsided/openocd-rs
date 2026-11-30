@@ -8,6 +8,8 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 | [`openocd`](crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client in progress |
 | `openocd-cli` | Command line tool | Planned |
 
+The terms that this project uses are defined in the [glossary](GLOSSARY.md).
+
 ## Example
 
 ```rust
