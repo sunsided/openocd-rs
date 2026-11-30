@@ -297,7 +297,8 @@ jobs:
           echo "OpenOCD did not open port $TCL_PORT. Log:"
           cat "$RUNNER_TEMP/openocd.log"
           exit 1
-      - run: cargo test --workspace --all-features -- --ignored
+      # Tests that need a board start with `hardware_`. The runner has no board.
+      - run: cargo test --workspace --all-features -- --ignored --skip hardware_
       - name: Stop OpenOCD
         if: always()
         shell: bash

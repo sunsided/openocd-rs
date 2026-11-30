@@ -70,6 +70,8 @@ impl From<probe_rs::Error> for ProbeRsError {
 /// | `read_memory` | `MemoryInterface::read_mem_32bit` or `read_8` |
 /// | `write_memory` | `MemoryInterface::write_mem_32bit` or `write_8` |
 ///
+/// The 32-bit calls suppose a little-endian target. See "Memory access".
+///
 /// A reset acts on the core that the backend controls. What it does to other cores of
 /// the chip is the rule of probe-rs for that chip.
 ///
@@ -93,8 +95,10 @@ impl From<probe_rs::Error> for ProbeRsError {
 ///   a range into parts with different widths. probe-rs selects the transfers for an
 ///   8-bit access on the adapter.
 ///
-/// The buffer has the bytes in address order. probe-rs documents that its default
-/// 32-bit path supposes a little-endian target. The backend checks the complete range
+/// The buffer has the bytes in address order on a little-endian core. probe-rs
+/// documents that its 32-bit path supposes a little-endian target. Thus on a
+/// big-endian core, an aligned read or write has the 4 bytes of each word in the
+/// reverse order. The 8-bit path has no such limit. The backend checks the complete range
 /// before the first access and gives [`ProbeRsError::OutOfRange`] when it goes past the
 /// end of the address space.
 #[derive(Debug)]

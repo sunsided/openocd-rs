@@ -9,7 +9,7 @@
 //!
 //! ```sh
 //! cargo test -p openocd --features probe-rs,probe-rs/builtin-targets --test it -- \
-//!     --ignored hardware_
+//!     --ignored --exact probe_rs::hardware_stm32f3discovery_reads_and_resets
 //! ```
 //!
 //! The feature `probe-rs/builtin-targets` gives probe-rs its chip list. Without it, the
