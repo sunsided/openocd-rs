@@ -29,7 +29,8 @@ pub enum Notification {
 
 /// A connection that receives notifications from OpenOCD.
 ///
-/// OpenOCD enables notifications for one connection at a time. Thus this type uses its
+/// OpenOCD has a notification switch for each connection, and the switch has no effect on
+/// other connections. Thus this type uses its
 /// own connection and sends no commands after the subscription.
 #[derive(Debug)]
 pub struct Notifications<S> {

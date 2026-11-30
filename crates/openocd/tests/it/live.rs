@@ -55,17 +55,24 @@ fn commands_round_trip() {
     });
 }
 
-/// A real server accepts both subscriptions, and commands still work on a second connection.
+/// A real server accepts both subscriptions. A command connection that opens while the
+/// subscriptions are active gets a normal reply.
+///
+/// The dummy adapter has no target, so this test cannot check that notifications arrive.
 #[test]
 #[ignore = "needs a running OpenOCD"]
 fn subscriptions_are_accepted() {
     block_on(async {
-        let _events = Notifications::subscribe(connect().await).await.unwrap();
-        let _trace = Notifications::subscribe_trace(connect().await)
+        let events = Notifications::subscribe(connect().await).await.unwrap();
+        let trace = Notifications::subscribe_trace(connect().await)
             .await
             .unwrap();
 
         let mut client = TclClient::new(connect().await);
-        assert!(client.execute("version").await.is_ok());
+        let version = client.execute("version").await.unwrap();
+        assert!(version.starts_with("Open On-Chip Debugger"), "{version}");
+        assert_eq!(client.execute("set x 1; set y 2").await.unwrap(), "2");
+
+        drop((events, trace));
     });
 }
