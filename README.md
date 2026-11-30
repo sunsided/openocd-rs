@@ -11,7 +11,7 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 | Crate | Purpose | State |
 |---|---|---|
 | [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable; crates.io has 0.1.0 with the Tcl-RPC client only |
-| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl`, and an MCP server for AI agents with the feature `mcp` | Not published yet |
+| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl`, an MCP server for AI agents with the feature `mcp`, and a debug adapter for editors with the feature `dap` | Not published yet |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
 
@@ -117,7 +117,9 @@ them.
 | `openocd` | `svd` | `svd`: reads SVD files, decodes peripheral registers and reads them through OpenOCD |
 | `openocd` | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD |
 | `openocd` | `probe-rs-cmsisdap-v1` | `control::ProbeRsTarget` also finds CMSIS-DAP v1 (USB HID) adapters; enables `probe-rs` |
-| `openocd-cli` | none | |
+| `openocd-cli` | `mcp` | `ocdctl mcp`: an MCP server for AI agents |
+| `openocd-cli` | `dap` | `ocdctl dap`: a debug adapter for editors, with a [VS Code extension](https://github.com/sunsided/openocd-rs/tree/main/editors/vscode) |
+| `openocd-cli` | `svd` | `ocdctl peripheral`: reads registers by their names in an SVD file |
 
 No feature is on by default.
 
