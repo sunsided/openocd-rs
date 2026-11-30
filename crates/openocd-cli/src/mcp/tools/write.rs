@@ -7,7 +7,7 @@ use openocd::client::{Client, ProgramOptions, Width};
 use serde_json::{Value, json};
 
 use super::{Action, select, wrong_action};
-use crate::failure::Failure;
+use crate::failure::{Failure, Kind};
 use crate::mcp::params::{Arguments, hex};
 
 /// Runs the work of the tool `action` on `client`.
@@ -87,6 +87,12 @@ async fn program(
     arguments: Arguments<'_>,
 ) -> Result<Value, Failure> {
     let image = arguments.text("image").unwrap_or_default();
+
+    // OpenOCD resets and halts the targets before it opens the file, so refuse here.
+    if image.is_empty() {
+        return Err(Failure::new(Kind::Usage, "the image path is empty"));
+    }
+
     let options = ProgramOptions {
         address: arguments.number("address"),
         verify: arguments.flag("verify").unwrap_or(true),

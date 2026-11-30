@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{Action, select, to_json, wrong_action};
 use crate::cli::Options;
 use crate::commands::{discovery, flash, run_control};
-use crate::failure::Failure;
+use crate::failure::{Failure, Kind};
 use crate::mcp::params::{Arguments, hex};
 
 /// The largest number of config scripts in the result of `configs`.
@@ -192,7 +192,13 @@ pub fn configs(arguments: Arguments<'_>, options: &Options) -> Result<Value, Fai
         Some("board") => Some(ConfigKind::Board),
         Some("target") => Some(ConfigKind::Target),
         Some("other") => Some(ConfigKind::Other),
-        _ => None,
+        Some("all") | None => None,
+        Some(other) => {
+            return Err(Failure::new(
+                Kind::Usage,
+                format!("unknown config kind: {other}"),
+            ));
+        }
     };
     let query = arguments.text("query").unwrap_or_default();
 
