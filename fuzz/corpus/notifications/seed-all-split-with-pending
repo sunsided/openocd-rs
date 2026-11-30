@@ -1,0 +1,6 @@
+„type target_event event gdb-halt
+type target_state state halted
+type target_reset mode run
+type target_trace data 00fFa1
+type target_trace data 
+

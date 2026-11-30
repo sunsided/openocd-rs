@@ -2,6 +2,8 @@
 [files]
 extend-exclude = [
   "*.lock",
+  "fuzz/corpus/**",
+  "fuzz/artifacts/**",
   "**/proptest-regressions/**",
   "LICENSES/**",
   "LICENSE-*",

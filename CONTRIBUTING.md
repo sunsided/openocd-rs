@@ -18,7 +18,9 @@ what a change needs before a merge.
    - [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) if you change diagrams;
    - [uv](https://docs.astral.sh/uv/) for the workflow lints. `uvx` runs
      [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/);
-   - [OpenOCD](https://openocd.org/) for the live tests.
+   - [OpenOCD](https://openocd.org/) for the live tests;
+   - nightly Rust and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) for the fuzz
+     targets. `task ci` and `task build` need them too.
 4. Install the git hooks with [prek](https://prek.j178.dev/) (`prek install`). Fast checks
    run on commit. On push, clippy and the tests run.
 
@@ -33,8 +35,12 @@ what a change needs before a merge.
 | `task doc` | Builds the docs with private items. It treats warnings as errors |
 | `task features` | Checks each Cargo feature alone, then builds with the default and with all features |
 | `task ci` | Runs the CI steps. Run it before you open a PR |
+| `task test:prop` | Runs the tests with 10000 cases for each property test |
+| `task fuzz:list` | Lists the fuzz targets |
+| `task fuzz:run TARGET=<name>` | Runs one fuzz target for `MAX_TIME` seconds (default 60) |
+| `task fuzz:smoke` | Runs each fuzz target for `MAX_TIME` seconds (default 10) |
 | `task coverage` | Writes the coverage report to `lcov.info` |
-| `task clean` | Removes the build output |
+| `task clean` | Removes the build output. It keeps fuzz corpora and crash artifacts |
 
 ## Live tests
 
@@ -52,6 +58,21 @@ address. The `live tests (OpenOCD)` CI job does the same steps.
 
 The live tests of `openocd::process` start their own OpenOCD on free ports. They use the
 binary in the environment variable `OPENOCD`, or `openocd` on `PATH`.
+
+## Property tests and fuzz targets
+
+Bytes from OpenOCD are untrusted input. Two types of tests give evidence for the code that
+reads them:
+
+- Property tests with [proptest](https://proptest-rs.github.io/proptest/) are in the
+  `proptests` modules next to the code. `task test` runs them. If a property fails,
+  proptest writes the failed case to a file in `proptest-regressions/`. Commit that file
+  together with the correction.
+- Fuzz targets are in `fuzz/fuzz_targets/`. The package in `fuzz/` is a workspace of its
+  own, because it needs nightly Rust. The targets use only the public API of `openocd`.
+  The files `fuzz/corpus/<target>/seed-*` are the seeds, and Git ignores all other corpus
+  files. If a target finds a crash, add a unit test that reproduces the crash to the
+  crate, then correct the code.
 
 ## The stand-in for OpenOCD
 
