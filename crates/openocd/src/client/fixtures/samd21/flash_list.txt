@@ -1,0 +1,1 @@
+{name at91samd.flash driver at91samd base 0 size 262144 bus_width 1 chip_width 1 target at91samd.cpu}
