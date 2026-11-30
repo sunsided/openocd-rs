@@ -36,8 +36,8 @@
 //! Two optional features supply TCP connections and a timeout, so that a program does not
 //! have to write them:
 //!
-//! - `async-net`: [`async_net`] works with each executor.
-//! - `tokio`: [`tokio`] uses the tokio runtime.
+//! - `async-net`: the module `tcl::async_net` works with each executor.
+//! - `tokio`: the module `tcl::tokio` uses the tokio runtime.
 //!
 //! # Security
 //!
