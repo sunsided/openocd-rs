@@ -159,6 +159,20 @@ pub async fn run(
         registers.push(entry(register, value));
     }
 
+    // A path that selects only refused registers tells the caller nothing.
+    if registers.iter().all(|register| register.skipped.is_some())
+        && let Some(register) = selected.first()
+    {
+        return Err(Failure::new(
+            Kind::Usage,
+            format!(
+                "each register of {} was refused (first: {}); use --allow-side-effects to read them",
+                arguments.path,
+                register.path()
+            ),
+        ));
+    }
+
     output.emit(&Registers { registers })
 }
 

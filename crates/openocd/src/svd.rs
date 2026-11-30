@@ -30,7 +30,8 @@
 //!   have them, they come from the cluster, then the peripheral, then the device. Without
 //!   any value, the size is 32 bits and the access is read-write, as CMSIS-SVD specifies.
 //! - A field without `access` has the access of its register.
-//! - Only enumerated values for reads (`usage` read or read-write) are in the model.
+//! - Only enumerated values for reads are in the model: sets with `usage` read,
+//!   read-write or no `usage`. A set with `usage` write is dropped.
 //!
 //! The model has no types of `svd-parser` or `svd-rs` in its public API. A new version of
 //! these crates is thus not a breaking change of this module.
