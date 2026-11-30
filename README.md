@@ -10,7 +10,7 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 
 | Crate | Purpose | State |
 |---|---|---|
-| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client and process lifecycle in progress |
+| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable, not published yet |
 | [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl` | Not published yet |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
@@ -32,21 +32,33 @@ ocdctl configs board stm32
 The [README of the tool](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli)
 has the commands, the JSON output and the exit codes.
 
-## Example
+## Getting started
+
+Add the crate with the features that you need. The crate is not on crates.io yet:
+
+```toml
+[dependencies]
+openocd = { git = "https://github.com/sunsided/openocd-rs", features = ["process"] }
+```
+
+Attach to an OpenOCD instance that runs already, with the feature `async-net`:
 
 ```rust
-use openocd::tcl::TclClient;
+use openocd::tcl::async_net::connect;
 
-// `stream` is any `futures-io` stream that is connected to the Tcl port (default 6666).
-let mut client = TclClient::new(stream);
+let mut client = connect("127.0.0.1:6666").await?;
 let version = client.execute("version").await?;
 ```
 
-Tokio users can adapt a `tokio::net::TcpStream` with `tokio_util::compat`.
+Without features, `openocd::tcl::TclClient::new` takes each `futures-io` stream that is
+connected to the Tcl port. The feature `tokio` gives the same functions as `async-net` in
+`openocd::tcl::tokio`.
 
-With the feature `process`, the crate starts OpenOCD, waits until it is ready and stops it:
+With the feature `process`, the crate starts OpenOCD, waits until it is ready and stops it.
+`openocd::client::Client` adds typed commands to the connection:
 
 ```rust
+use openocd::client::Client;
 use openocd::process::OpenOcd;
 
 let session = OpenOcd::builder()
@@ -55,8 +67,11 @@ let session = OpenOcd::builder()
     .spawn()
     .await?;
 
-let mut client = session.tcl().await?;
-let version = client.execute("version").await?;
+let mut client = Client::new(session.tcl().await?);
+for name in client.target_names().await? {
+    println!("{name}: {:?}", client.target_state(&name).await?);
+}
+
 let status = session.shutdown().await?;
 ```
 
@@ -66,7 +81,10 @@ For hardware tests, `openocd::control` has the trait `TargetControl` (reset, hal
 memory as bytes) with an OpenOCD backend and a mock target in memory:
 
 ```rust
+use std::time::Duration;
+
 use openocd::control::harness::{wait_for_log_marker, with_target};
+use openocd::process::OpenOcd;
 
 let builder = OpenOcd::builder().config("board/stm32f3discovery.cfg");
 
@@ -83,10 +101,35 @@ The example
 [`hil_stm32f3discovery`](https://github.com/sunsided/openocd-rs/blob/main/crates/openocd/examples/hil_stm32f3discovery.rs)
 shows a complete test run on a board.
 
+The docs of the module `openocd::tcl` explain the two connections, dropped requests,
+poisoning, timeouts and the limits. Run `cargo doc --open -p openocd --all-features` to read
+them.
+
+## Cargo features
+
+| Crate | Feature | Effect |
+|---|---|---|
+| `openocd` | `async-net` | `tcl::async_net`: TCP connections and timeouts for each executor |
+| `openocd` | `tokio` | `tcl::tokio`: TCP connections and timeouts for the tokio runtime |
+| `openocd` | `process` | `process`: starts, supervises and stops OpenOCD; enables `async-net` |
+| `openocd-cli` | none | |
+
+No feature is on by default.
+
+## Supported OpenOCD versions
+
+The tests use OpenOCD 0.12.0 from the Debian package, with the dummy adapter only. No test
+used a real target yet. Nobody checked other variants, such as upstream master and vendor
+forks, yet. The typed client
+asks the OpenOCD instance which commands it has, and does not compare version numbers.
+
 ## Security
 
-The Tcl-RPC port of OpenOCD has no authentication and no encryption. A client that can
-connect can erase flash memory and write target memory. Keep the port on localhost.
+The Tcl-RPC port of OpenOCD has no authentication and no encryption. Each program that can
+connect to the Tcl port controls the OpenOCD instance and, through it, the target: it can
+halt the target, write memory and erase the flash. OpenOCD 0.12.0 listens on `127.0.0.1` only, unless a config script or the
+command `bindto` changes the address. Do not make the Tcl port reachable from other
+computers. This project does not change the address.
 
 ## Tests
 
