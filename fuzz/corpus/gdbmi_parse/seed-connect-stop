@@ -1,0 +1,1 @@
+*stopped,frame={addr="0x00007ffff7fe32c0",func="_start",args=[],from="target:/lib64/ld-linux-x86-64.so.2",arch="i386:x86-64"},thread-id="1",stopped-threads="all",core="17"

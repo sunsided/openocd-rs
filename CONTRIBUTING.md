@@ -18,7 +18,8 @@ what a change needs before a merge.
    - [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) if you change diagrams;
    - [uv](https://docs.astral.sh/uv/) for the workflow lints. `uvx` runs
      [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/);
-   - [OpenOCD](https://openocd.org/) for the live tests;
+   - [OpenOCD](https://openocd.org/) and GDB 9 or later (`gdb-multiarch`) for the live
+     tests;
    - nightly Rust and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) for the fuzz
      targets. `task ci` and `task build` need them too.
 4. Install the git hooks with [prek](https://prek.j178.dev/) (`prek install`). Fast checks
@@ -56,6 +57,10 @@ task test:live
 The Tcl-RPC tests connect to `127.0.0.1:6666`. Set `OPENOCD_TCL_ADDR` to use another
 address. The `live tests (OpenOCD)` CI job does the same steps.
 
+The live test of `ocdctl dap` starts GDB from `PATH` (`gdb-multiarch`, `arm-none-eabi-gdb`
+or `gdb`) and checks its version. It connects GDB to no target, because the dummy adapter
+opens no GDB port.
+
 The live tests of `openocd::process` start their own OpenOCD on free ports. They use the
 binary in the environment variable `OPENOCD`, or `openocd` on `PATH`.
 
@@ -73,6 +78,9 @@ reads them:
   together with the correction.
 - Fuzz targets are in `fuzz/fuzz_targets/`. The package in `fuzz/` is a workspace of its
   own, because it needs nightly Rust. The targets use only the public API of `openocd`.
+  One exception: `gdbmi_parse` includes the GDB/MI parser of `ocdctl dap`
+  (`crates/openocd-cli/src/dap/mi.rs`) with `#[path]`, because `openocd-cli` has no
+  library target. That file must use only `std`.
   The files `fuzz/corpus/<target>/seed-*` are the seeds, and Git ignores all other corpus
   files. If a target finds a crash, add a unit test that reproduces the crash to the
   crate, then correct the code.
@@ -89,7 +97,9 @@ owns the binary.
 The end-to-end tests of `ocdctl` are in `crates/openocd-cli/tests/it`. Each test runs the
 built binary. For an attached instance, a test starts a scripted Tcl-RPC server
 (`server.rs`). For a session, the tests use `fake-openocd`. They look for it next to the
-`ocdctl` binary, so run them with `--workspace`, as `task test` does. Never send `halt`,
+`ocdctl` binary, so run them with `--workspace`, as `task test` does. The tests of
+`ocdctl dap` use `fake-gdb`, the second binary of `fake-openocd`: it answers the GDB/MI
+commands of the debug adapter. Never send `halt`,
 `resume`, `step` or `reset` to a real OpenOCD in a test. The ignored tests in `live.rs`
 use a real OpenOCD with the dummy adapter: they start `openocd` themselves, and they
 attach to the instance at `OPENOCD_TCL_ADDR`.

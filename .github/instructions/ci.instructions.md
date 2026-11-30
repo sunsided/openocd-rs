@@ -23,7 +23,8 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
   `task ci`. `task fuzz:smoke MAX_TIME=30` does the same. The job does not run on pushes
   to `main`. `fuzz/` is a workspace of its own: the other jobs do not build it.
 - The live job starts OpenOCD with the dummy adapter. Its wait for the Tcl port has a time
-  limit. The step that stops OpenOCD has `if: always()`. Keep the port in `TCL_PORT` and in
+  limit. The step that stops OpenOCD has `if: always()`. The job also installs
+  `gdb-multiarch` for the version check of `ocdctl dap`. Keep the port in `TCL_PORT` and in
   `OPENOCD_TCL_ADDR` equal. The live tests of `openocd::process` start their own OpenOCD,
   so the cargo command has `--all-features`. The command skips the tests whose names start
   with `hardware_`, because they need a board.

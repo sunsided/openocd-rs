@@ -58,6 +58,7 @@ start, its last log lines are always shown.
 | `rpc <TCL> [--raw]` | Runs one Tcl command and prints its reply |
 | `completions <SHELL>` | Prints a completion script for bash, zsh, fish, PowerShell or elvish |
 | `mcp [--allow <SCOPE>]...` | Serves the tools to an AI agent on stdin and stdout. Needs the feature `mcp`, see [MCP server](#mcp-server) |
+| `dap [--gdb <PATH>]` | A debug adapter for an editor on stdin and stdout. Needs the feature `dap`, see [Debug adapter](#debug-adapter) |
 
 `ocdctl <COMMAND> --help` shows the details of a command.
 
@@ -213,6 +214,101 @@ The same server in the file `.mcp.json` of a project:
 }
 ```
 
+## Debug adapter
+
+`ocdctl dap` is a debug adapter for the
+[Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) (DAP). A DAP
+client, for example an editor, starts it and sends DAP messages on its standard input.
+The debug adapter starts GDB, connects GDB to the GDB port of OpenOCD and translates the
+DAP requests into GDB/MI commands. GDB reads the ELF file and does the source-level work.
+The standard output has only DAP messages. The GDB log stream, the messages that the debug
+adapter cannot read and, with `-v`, the log of a session go to the standard error.
+
+The debug adapter is part of the feature `dap`. The default build does not have it:
+
+```sh
+cargo install --path crates/openocd-cli --features dap
+```
+
+GDB must be version 9 or later, because the debug adapter uses GDB/MI 3. `--gdb <PATH>`
+selects the program. Without it, the debug adapter uses the first of `gdb-multiarch`,
+`arm-none-eabi-gdb` and `gdb` on `PATH`. GDB starts at the DAP request `initialize`. If
+GDB is missing or too old, `initialize` fails with the reason.
+
+The debug adapter gets its OpenOCD instance from the DAP request `launch` or `attach`, not
+from `-f`, `-c` and `--attach`. `-s`, `--openocd`, `--timeout` and `-v` apply as for the
+other commands.
+
+### Debug configuration
+
+The arguments of `launch` start a session:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `openocdArgs` | array of strings | The arguments for OpenOCD: `-f <SCRIPT>`, `-c <COMMAND>` and `-s <DIR>` (also `--file`, `--command`, `--search`), in the sequence of the OpenOCD command line. At least one `-f` or `-c` is necessary |
+| `program` | string | Optional. The ELF file. GDB reads its symbols. A relative path starts at the working directory of `ocdctl` |
+| `flash` | boolean | Optional, default `false`. Writes `program` to flash with the `program` procedure of OpenOCD before GDB connects. This is a destructive operation, as `ocdctl flash` is |
+
+```json
+{
+  "type": "ocdctl",
+  "request": "launch",
+  "name": "STM32F3Discovery",
+  "openocdArgs": ["-f", "board/stm32f3discovery.cfg"],
+  "program": "${workspaceFolder}/target/thumbv7em-none-eabihf/debug/firmware",
+  "flash": true
+}
+```
+
+The session opens its GDB port on a free port. With more than one target, GDB connects to
+the GDB port that OpenOCD reported last. Use `attach` to select another one.
+
+The arguments of `attach` connect to an OpenOCD that runs already:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `gdbAddress` | string | Optional, default `127.0.0.1:3333`. The address of the GDB port, as `host:port` |
+| `program` | string | Optional. The ELF file. GDB reads its symbols |
+
+The debug adapter ignores the other fields, for example `type`, `request` and `name`.
+
+### Requests
+
+| DAP request | What the debug adapter does |
+|---|---|
+| `initialize` | Starts GDB, checks its version, and returns the DAP capabilities |
+| `launch`, `attach` | Connects GDB with `-target-select extended-remote`. GDB stops the target. The DAP event `initialized` follows the response |
+| `configurationDone` | Marks the end of the configuration. If the target is halted, the DAP event `stopped` with the reason `entry` follows |
+| `threads` | The threads of GDB (`-thread-info`). Before the connection, the list is empty. GDB refuses `-thread-info` while the target runs, and the list is then the one of the last stop |
+| `continue` | `-exec-continue`. All threads run |
+| `pause` | `-exec-interrupt`. The DAP event `stopped` with the reason `pause` follows |
+| `next`, `stepIn`, `stepOut` | `-exec-next`, `-exec-step`, `-exec-finish` for the thread. With the granularity `instruction`, `next` and `stepIn` use `-exec-next-instruction` and `-exec-step-instruction` |
+| `restart` | Resets the target: `monitor reset halt` through GDB, then a flush of the register cache of GDB. The DAP event `stopped` with the reason `entry` follows. A running target is halted first |
+| `stackTrace` | The frames of `-stack-list-frames`, with the source file and line when GDB knows them. A page after the last frame is empty |
+| `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started. A running target is halted first, because GDB refuses to detach from it |
+
+The DAP capabilities are `supportsConfigurationDoneRequest`, `supportsRestartRequest`
+(the reset) and `supportsSteppingGranularity`. The debug adapter refuses each other DAP
+request. Breakpoints, scopes, variables, memory and disassembly are not part of it yet.
+
+GDB thread numbers are the DAP thread ids. Without an RTOS, OpenOCD gives GDB one thread
+for the target behind the GDB port. With `-rtos hwthread`, each core of the target is a
+thread.
+
+The DAP events come from the execution records of GDB: `*stopped` gives `stopped`, with
+the reason `breakpoint`, `data breakpoint`, `step`, `pause` (`SIGINT`), `exception` (other
+signals) or `entry` (a stop without reason, for example at the connection). GDB reasons
+outside this list go to the DAP client unchanged. A `*running` that no DAP request caused
+gives `continued`. An exit of the program gives `exited` and `terminated`, and the end of
+GDB gives `terminated`. `disconnect` ignores
+`terminateDebuggee`, because a debug adapter cannot end the firmware: the debug adapter
+does not declare `supportTerminateDebuggee`. What the target does after the detach depends
+on OpenOCD and its config scripts, for example on a handler for the target event
+`gdb-detach`. An OpenOCD that `attach` found is never stopped.
+
+The debug adapter also ends at the end of its standard input and after a signal. In each
+case it stops GDB and its session.
+
 ## Security
 
 The Tcl-RPC port of OpenOCD has no authentication and no encryption. A client that can
@@ -223,6 +319,10 @@ They do not limit other processes that can connect to the Tcl port. A process th
 reach the Tcl port controls the debugger, flash erase included. Use `--attach` only with an
 address on localhost, and give the agent the smallest set of scopes. `raw-command` gives
 the agent each command of OpenOCD.
+
+The GDB port has no authentication either. A process that can connect to it controls the
+target. The debug adapter has no network listener. Use `gdbAddress` only with an address
+on localhost.
 
 ## Licence
 

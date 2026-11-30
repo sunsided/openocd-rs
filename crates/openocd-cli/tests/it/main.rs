@@ -8,12 +8,16 @@
 //! - `run_control`, `flash` and `discovery`: the commands of these groups.
 //! - `streams`: `events` and the RTT commands.
 //! - `mcp`: the MCP server, with the feature `mcp`.
+//! - `dap`: the debug adapter, with the feature `dap`, against the stand-in `fake-gdb`.
 //! - `live`: ignored tests against a real OpenOCD with the dummy adapter.
 //!
 //! The modules are test code as a whole, so that the helpers can unwrap.
 
 #[cfg(test)]
 mod attach;
+#[cfg(test)]
+#[cfg(feature = "dap")]
+mod dap;
 #[cfg(test)]
 mod discovery;
 #[cfg(test)]

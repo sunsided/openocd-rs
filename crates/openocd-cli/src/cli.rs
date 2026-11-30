@@ -133,6 +133,16 @@ pub enum Command {
     /// the Tcl port controls the debugger. Keep the port on localhost.
     #[cfg(feature = "mcp")]
     Mcp(crate::mcp::McpArgs),
+
+    /// Debug a target from an editor: a debug adapter on stdin and stdout that drives GDB
+    ///
+    /// The debug adapter speaks the Debug Adapter Protocol (DAP) with a DAP client, for
+    /// example an editor. It starts GDB, connects it to the GDB port of OpenOCD and
+    /// translates the requests into GDB/MI commands. The DAP request `launch` starts
+    /// OpenOCD with the `openocdArgs` of the debug configuration; `attach` connects to a
+    /// running OpenOCD. -f, -c and --attach are not used. Needs GDB 9 or later.
+    #[cfg(feature = "dap")]
+    Dap(crate::dap::DapArgs),
 }
 
 /// The commands that talk to an OpenOCD instance.

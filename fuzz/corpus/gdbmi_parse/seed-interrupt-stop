@@ -1,0 +1,1 @@
+*stopped,reason="signal-received",signal-name="SIGINT",signal-meaning="Interrupt",frame={addr="0x00007ffff7aa02ee",func="__internal_syscall_cancel",args=[{name="a1",value="0"},{name="a1@entry",value="0"}],file="./nptl/cancellation.c",fullname="./nptl/./nptl/cancellation.c",line="44",arch="i386:x86-64"},thread-id="1",stopped-threads="all",core="17"

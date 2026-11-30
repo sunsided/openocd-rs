@@ -1,6 +1,6 @@
 [package]
 name = "openocd-fuzz"
-description = "Fuzz targets for the parsers of the openocd crate (cargo-fuzz, libFuzzer)"
+description = "Fuzz targets for the parsers of the openocd crate and the GDB/MI parser of ocdctl (cargo-fuzz, libFuzzer)"
 version = "0.0.0"
 authors = ["Markus Mayer"]
 license = "EUPL-1.2 OR MIT OR Apache-2.0"
@@ -30,6 +30,13 @@ bench = false
 [[bin]]
 name = "frame_reader"
 path = "fuzz_targets/frame_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gdbmi_parse"
+path = "fuzz_targets/gdbmi_parse.rs"
 test = false
 doc = false
 bench = false

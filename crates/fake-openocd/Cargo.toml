@@ -1,6 +1,6 @@
 [package]
 name = "fake-openocd"
-description = "Test helper: a stand-in for the OpenOCD binary, and the lifecycle tests that use it"
+description = "Test helper: stand-ins for the OpenOCD and GDB binaries, and the lifecycle tests that use them"
 # Not a product. Cargo gives the path of a binary (`CARGO_BIN_EXE_*`) only to the
 # integration tests of the package that owns the binary, and a binary in the `openocd`
 # package would be published with it. Thus the stand-in and its tests are in this package.
