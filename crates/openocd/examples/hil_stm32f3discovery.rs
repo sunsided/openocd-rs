@@ -44,7 +44,9 @@
 //! are specific to OpenOCD.
 //!
 //! This example was compiled, and its checks of the arguments were run. It was not
-//! run with a board.
+//! run with a board. Step 4 is from the documentation of OpenOCD and was not observed:
+//! if OpenOCD does not write semihosting output to its log without a delay, step 6
+//! ends at its time limit.
 
 use std::env;
 use std::error::Error;

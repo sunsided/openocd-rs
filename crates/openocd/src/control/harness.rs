@@ -34,6 +34,10 @@
 //! output of OpenOCD. Firmware output arrives there when OpenOCD prints it, for example
 //! semihosting output after the command `arm semihosting enable`.
 //!
+//! The marker wait was tested with lines that a stand-in for OpenOCD wrote to its log.
+//! It was not observed with semihosting output of a real target. Thus it is not known
+//! if OpenOCD writes that output to a pipe without a delay.
+//!
 //! RTT data does not arrive in the log. OpenOCD serves each RTT channel on a TCP port
 //! ([`Client::rtt_server_start`]). This module has no marker wait for that port.
 

@@ -8,8 +8,6 @@ use super::TargetControl;
 use crate::client::{Client, Endian, Error, MAX_MEMORY_ELEMENTS, ProgramOptions, ResetMode, Width};
 
 /// The time that [`OpenOcdTarget`] gives a target to halt, unless the caller sets another.
-///
-/// This is the default of the `halt` command of OpenOCD.
 pub const DEFAULT_HALT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Target control through one command connection to an OpenOCD instance.
@@ -44,7 +42,7 @@ pub const DEFAULT_HALT_TIMEOUT: Duration = Duration::from_secs(5);
 /// the byte order of the target, thus the buffer always has the bytes in address order.
 /// It asks OpenOCD for the byte order before the first 32-bit access (`target current`,
 /// then `<name> cget -type` and `<name> cget -endian` in one request) and keeps the
-/// answer. [`OpenOcdTarget::client`] drops the answer, because the caller can select
+/// result. [`OpenOcdTarget::client`] drops the result, because the caller can select
 /// another target through the client.
 ///
 /// One request carries at most [`MAX_MEMORY_ELEMENTS`] elements. The backend splits a

@@ -68,7 +68,7 @@ async fn start_grandchild(session: &Session) -> u16 {
 }
 
 /// A value that can move to another thread, as a multi-thread executor needs it.
-fn assert_send<T: Send>(value: T) -> T {
+pub(crate) fn assert_send<T: Send>(value: T) -> T {
     value
 }
 

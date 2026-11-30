@@ -12,7 +12,7 @@ use futures_lite::future::block_on;
 use openocd::control::harness::{wait_for_log_marker, with_target};
 use openocd::process::{Error, LogLine, LogStream, Session};
 
-use super::lifecycle::{PATIENCE, SHORT, accepts, fake, fake_with, wait_until};
+use super::lifecycle::{PATIENCE, SHORT, accepts, assert_send, fake, fake_with, wait_until};
 
 /// Makes the stand-in write `text` as one line to its log.
 async fn write_log(session: &Session, text: &str) {
@@ -29,12 +29,12 @@ async fn write_log(session: &Session, text: &str) {
 #[test]
 fn test_runs_and_instance_stops() {
     block_on(async {
-        let port = with_target(&fake(), async |target, session| {
+        let port = assert_send(with_target(&fake(), async |target, session| {
             let reply = target.client().tcl().execute_raw("ping").await.unwrap();
             assert_eq!(reply, "ping");
 
             session.tcl_port()
-        })
+        }))
         .await
         .unwrap();
 
