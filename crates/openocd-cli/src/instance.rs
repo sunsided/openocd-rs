@@ -15,6 +15,9 @@ use openocd::tcl::{self, async_net};
 use crate::cli::{Plan, Step};
 use crate::failure::{Failure, Kind};
 
+/// The time that the tool waits for the end of the log after it stopped a session.
+const LOG_END_LIMIT: Duration = Duration::from_secs(2);
+
 /// What a session needs besides its steps.
 #[derive(Debug)]
 pub struct Setup<'a> {
@@ -174,13 +177,25 @@ impl LogForward {
         future::or(work, forward).await
     }
 
-    /// Writes the log lines that are in the queue now and does not wait for more.
-    pub fn drain(&mut self) {
-        if let Some(lines) = &mut self.lines {
-            while let Some(line) = lines.try_next() {
+    /// Writes the last log lines of a session that was stopped.
+    ///
+    /// The log ends when OpenOCD closed its output. A descendant of OpenOCD can keep the
+    /// output open, thus the wait for the end is not longer than [`LOG_END_LIMIT`].
+    pub async fn finish(&mut self) {
+        let Some(lines) = &mut self.lines else {
+            return;
+        };
+
+        let rest = async {
+            while let Some(line) = lines.next().await {
                 write_line(&line);
             }
-        }
+        };
+        let expiry = async {
+            Timer::after(LOG_END_LIMIT).await;
+        };
+
+        future::or(rest, expiry).await;
     }
 }
 
