@@ -115,3 +115,17 @@ fn attach_and_spawn_options_conflict() {
     assert_eq!(json.error()["kind"], "usage");
     assert_eq!(json.error()["exit_code"], 2);
 }
+
+/// `completions` prints a script for each shell, and the script knows the commands.
+#[test]
+fn completions_are_printed() {
+    for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
+        let run = ocdctl(&["completions", shell]);
+
+        assert_eq!(run.code, 0, "{shell}: {}", run.stderr);
+        assert!(run.stdout.contains("ocdctl"), "{shell}: {}", run.stdout);
+        assert!(run.stdout.contains("transports"), "{shell}: {}", run.stdout);
+    }
+
+    assert_eq!(ocdctl(&["completions", "no-shell"]).code, 2);
+}

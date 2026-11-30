@@ -21,6 +21,7 @@ async-net.workspace = true
 # Ctrl-C without unsafe code, on Unix and on Windows.
 async-signal.workspace = true
 clap.workspace = true
+clap_complete.workspace = true
 futures-lite.workspace = true
 openocd = { workspace = true, features = ["process"] }
 serde.workspace = true

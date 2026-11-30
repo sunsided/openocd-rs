@@ -26,6 +26,7 @@ mod instance;
 mod interrupt;
 mod output;
 
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::{ArgMatches, CommandFactory, FromArgMatches};
@@ -79,6 +80,7 @@ fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> 
         Command::Offline(Offline::Configs(arguments)) => {
             commands::discovery::configs(arguments, &cli.options, output)
         }
+        Command::Offline(Offline::Completions { shell }) => completions(*shell),
         Command::Online(command) => {
             let plan = Plan::new(matches, cli.options.attach.as_deref())?;
             let setup = Setup {
@@ -96,6 +98,26 @@ fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> 
             )))
         }
     }
+}
+
+/// Writes the completion script for `shell` to the standard output.
+///
+/// # Errors
+///
+/// A [`Failure`] when the standard output refuses the bytes.
+fn completions(shell: clap_complete::Shell) -> Result<(), Failure> {
+    let mut command = Cli::command();
+    let name = command.get_name().to_owned();
+    let mut script = Vec::new();
+
+    // The generator panics on a write error, thus it writes to memory.
+    clap_complete::generate(shell, &mut command, name, &mut script);
+
+    let mut out = io::stdout().lock();
+    out.write_all(&script)?;
+    out.flush()?;
+
+    Ok(())
 }
 
 /// Gets the OpenOCD instance, runs `command` and stops the session.

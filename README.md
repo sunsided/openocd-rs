@@ -11,9 +11,26 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 | Crate | Purpose | State |
 |---|---|---|
 | [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client and process lifecycle in progress |
-| `openocd-cli` | Command line tool | Planned |
+| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl` | Not published yet |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
+
+## Command line tool
+
+`ocdctl` attaches to a running OpenOCD, or starts its own OpenOCD with `-f` and `-c` and
+stops it at the end. `--json` gives output for scripts.
+
+```sh
+cargo install --path crates/openocd-cli
+
+ocdctl status
+ocdctl -f interface/stlink.cfg -f target/stm32f3x.cfg flash firmware.elf --verify --reset
+ocdctl --json targets
+ocdctl configs board stm32
+```
+
+The [README of the tool](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli)
+has the commands, the JSON output and the exit codes.
 
 ## Example
 

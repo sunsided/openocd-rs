@@ -184,6 +184,12 @@ pub enum Offline {
     /// from the environment, then the directories next to the binary. --openocd selects
     /// the binary.
     Configs(discovery::ConfigsArgs),
+
+    /// Print a completion script for a shell on the standard output
+    Completions {
+        /// The shell that reads the script
+        shell: clap_complete::Shell,
+    },
 }
 
 /// One `-f` or `-c` option. OpenOCD runs them in the sequence of the command line.
