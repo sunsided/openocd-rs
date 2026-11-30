@@ -36,7 +36,9 @@ jobs:
   board:
     name: board (${{ matrix.board }})
     if: github.event_name == 'workflow_dispatch' || vars.HARDWARE_RUNNER_ENABLED == 'true'
-    # A dispatch runs the board that it names. The schedule runs each board.
+    # A dispatch runs the board that it names. The schedule runs each board of the list
+    # below. A new profile goes into three places: the `options` of the input `board`, this
+    # list, and the `case` of the step "Select the board profile".
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +138,7 @@ jobs:
       - name: Board tests with OpenOCD
         run: |
           cargo test --workspace --all-features -- \
-            --ignored "hardware_${TEST_BOARD}_" --skip probe_rs::
+            --ignored "hardware_${TEST_BOARD}_" --skip probe_rs
       # Wait for the exit, so that the adapter is free for the next job.
       - name: Stop OpenOCD
         if: always()
