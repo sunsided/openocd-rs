@@ -83,7 +83,7 @@ mod registers;
 mod rtt;
 mod targets;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 
 use futures_lite::io::{AsyncRead, AsyncWrite};
 
