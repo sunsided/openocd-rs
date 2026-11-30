@@ -9,6 +9,7 @@
 //! - [`control`]: target control for hardware tests, with OpenOCD and probe-rs as backends.
 //! - [`config`]: catalogue of the config scripts that OpenOCD can find.
 //! - `process` (feature `process`): start, supervision and stop of an OpenOCD process.
+//! - `svd` (feature `svd`): peripheral registers from CMSIS-SVD files.
 //!
 //! # Features
 //!
@@ -17,6 +18,7 @@
 //! | `async-net` | The module `tcl::async_net`: TCP connections and timeouts for each executor. |
 //! | `tokio` | The module `tcl::tokio`: TCP connections and timeouts for the tokio runtime. |
 //! | `process` | The module `process`: starts and stops OpenOCD. Enables `async-net`. |
+//! | `svd` | The module `svd`: reads SVD files, decodes peripheral registers and reads them through OpenOCD. |
 //! | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD. See its docs for chip names. |
 //!
 //! No feature is on by default. Without features, the crate opens no connections and
@@ -48,4 +50,6 @@ pub mod config;
 pub mod control;
 #[cfg(feature = "process")]
 pub mod process;
+#[cfg(feature = "svd")]
+pub mod svd;
 pub mod tcl;

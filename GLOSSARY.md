@@ -149,6 +149,28 @@ _Avoid_: driver, provider, adapter
 One numbered data stream of SEGGER RTT between a target and the host.
 _Avoid_: channel (without "RTT"), stream
 
+### Chip description
+
+**SVD file**:
+The description of the peripherals of a chip in the CMSIS-SVD format, from the chip vendor.
+_Avoid_: register map, device file, header
+
+**Peripheral**:
+One hardware block of a chip outside the CPU core, for example a UART or a port, with its registers at one base address.
+_Avoid_: module, device, block
+
+**Register**:
+One memory-mapped word of a peripheral, known by a path such as `SERCOM0.USART.BAUD`.
+_Avoid_: CPU register (a core register of the target is a different thing), address
+
+**Field**:
+A group of adjacent bits in a register that has one meaning.
+_Avoid_: bit field, flag (a flag is a field of one bit)
+
+**Read side effect**:
+A change in the target that a read of a register causes, for example a flag that the read clears.
+_Avoid_: destructive read
+
 ### Editors and debuggers
 
 **GDB port**:

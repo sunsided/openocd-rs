@@ -29,6 +29,8 @@ process = [
 ]
 # `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD.
 probe-rs = ["dep:probe-rs"]
+# `svd`: reads SVD files and decodes peripheral registers.
+svd = ["dep:roxmltree", "dep:svd-parser"]
 # `tcl::tokio`: connections and timeouts for the tokio runtime.
 tokio = ["dep:tokio", "dep:tokio-util"]
 
@@ -39,6 +41,8 @@ async-net = { workspace = true, optional = true }
 async-process = { workspace = true, optional = true }
 futures-lite.workspace = true
 probe-rs = { workspace = true, optional = true }
+roxmltree = { workspace = true, optional = true }
+svd-parser = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["net", "time"] }
 tokio-util = { workspace = true, optional = true, features = ["compat"] }
 
