@@ -5,7 +5,7 @@
 //! ```
 
 use async_net::TcpStream;
-use futures_lite::future::block_on;
+use futures_lite::future::{block_on, poll_once};
 use openocd::tcl::{Error, Notifications, TclClient};
 
 /// Connects to the address in `OPENOCD_TCL_ADDR`, or to `127.0.0.1:6666`.
@@ -74,5 +74,25 @@ fn subscriptions_are_accepted() {
         assert_eq!(client.execute("set x 1; set y 2").await.unwrap(), "2");
 
         drop((events, trace));
+    });
+}
+
+/// The reply of a request that the caller dropped does not reach the subsequent request.
+#[test]
+#[ignore = "needs a running OpenOCD"]
+fn dropped_request_is_resynchronised() {
+    block_on(async {
+        let mut client = TclClient::new(connect().await);
+
+        let dropped = poll_once(client.execute("sleep 200; set a first")).await;
+        assert!(
+            dropped.is_none(),
+            "the reply arrived before the sleep ended"
+        );
+        assert!(!client.is_poisoned());
+
+        assert_eq!(client.execute("set b second").await.unwrap(), "second");
+        assert_eq!(client.execute("set c third").await.unwrap(), "third");
+        assert!(!client.is_poisoned());
     });
 }
