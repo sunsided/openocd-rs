@@ -205,3 +205,61 @@ jobs:
       - run: cargo hack check --each-feature --workspace --all-targets
       - run: cargo build --workspace --all-targets
       - run: cargo build --workspace --all-targets --all-features
+
+  # `task test:live` runs the same cargo command. It does not start OpenOCD.
+  live:
+    name: live tests (OpenOCD)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TCL_PORT: "6666"
+      OPENOCD_TCL_ADDR: 127.0.0.1:6666
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install OpenOCD
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends openocd
+          openocd --version
+      # The dummy adapter needs no hardware. Its scan chain logs errors, but the Tcl port opens.
+      - name: Start OpenOCD
+        shell: bash
+        run: |
+          openocd -c "adapter driver dummy" -c "tcl_port $TCL_PORT" \
+            -c "gdb_port disabled" -c "telnet_port disabled" \
+            > "$RUNNER_TEMP/openocd.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/openocd.pid"
+      - name: Wait for the Tcl port
+        shell: bash
+        run: |
+          pid="$(cat "$RUNNER_TEMP/openocd.pid")"
+          for _ in $(seq 1 30); do
+            if (exec 3<> "/dev/tcp/127.0.0.1/$TCL_PORT") 2> /dev/null; then
+              echo "OpenOCD accepts connections on port $TCL_PORT"
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2> /dev/null; then
+              echo "OpenOCD stopped before the Tcl port opened"
+              break
+            fi
+            sleep 1
+          done
+          echo "OpenOCD did not open port $TCL_PORT. Log:"
+          cat "$RUNNER_TEMP/openocd.log"
+          exit 1
+      - run: cargo test --workspace -- --ignored
+      - name: Stop OpenOCD
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/openocd.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/openocd.pid")" 2> /dev/null || true
+            cat "$RUNNER_TEMP/openocd.log"
+          fi
