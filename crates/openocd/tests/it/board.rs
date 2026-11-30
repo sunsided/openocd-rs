@@ -21,7 +21,7 @@
 use std::env;
 use std::io::{ErrorKind, Read};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU32};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -33,7 +33,9 @@ use openocd::client::{
 };
 use openocd::control::OpenOcdTarget;
 use openocd::control::harness::with_target;
+use openocd::itm::ItmDecoder;
 use openocd::process::{Builder, OpenOcd, Session};
+use openocd::tcl::{Notification, Notifications};
 
 /// The config script of the board.
 const BOARD: &str = "board/stm32f3discovery.cfg";
@@ -494,6 +496,94 @@ fn hardware_stm32f3discovery_rtt_lines() {
         }
         for pair in lines.windows(2) {
             assert_eq!(pair[1].0, pair[0].0 + 1, "a line is missing: {lines:?}");
+        }
+    });
+}
+
+/// The TPIU of the board config.
+const TPIU: &str = "stm32f3x.tpiu";
+
+/// The trace clock of the test firmware: the 8 MHz reset clock.
+const TRACE_CLOCK: NonZeroU32 = NonZeroU32::new(8_000_000).unwrap();
+
+/// The SWO rate: 2 MHz, the highest rate of the ST-LINK/V2, a quarter of the trace clock.
+const SWO_RATE: NonZeroU32 = NonZeroU32::new(2_000_000).unwrap();
+
+/// Collects the trace data of `notifications` for `time`.
+async fn collect_trace(
+    notifications: &mut Notifications<async_net::TcpStream>,
+    time: Duration,
+) -> Vec<u8> {
+    let mut data = Vec::new();
+
+    let collect = async {
+        while let Some(notification) = notifications.next().await.unwrap() {
+            if let Notification::Trace(bytes) = notification {
+                data.extend_from_slice(&bytes);
+            }
+        }
+    };
+    future::or(collect, async {
+        Timer::after(time).await;
+    })
+    .await;
+
+    data
+}
+
+/// SWO setup through the TPIU of OpenOCD: the commands succeed, and the TPIU and the ITM
+/// registers of the target have the values for SWO in UART mode at 2 MHz.
+///
+/// The text of the firmware arrives only when the SWO pin PB3 reaches the ST-LINK. On the
+/// STM32F3 Discovery, that needs the solder bridge SB10 (user manual UM1570). It was open
+/// on the tested board: no trace byte came. Set `STM32F3_SWO_WIRED=1` for a board with
+/// SB10 closed, and the test also checks the lines that arrive.
+#[test]
+#[ignore = "needs an STM32F3 Discovery board"]
+fn hardware_stm32f3discovery_swo() {
+    on_board(async |target, session| {
+        let mut trace = session.trace_notifications().await.unwrap();
+        let client = target.client();
+
+        assert_eq!(client.tpiu_names().await.unwrap(), [TPIU]);
+        client
+            .swo_start(TPIU, TRACE_CLOCK, Some(SWO_RATE))
+            .await
+            .unwrap();
+        client.itm_port(0, true).await.unwrap();
+
+        let word = async |client: &mut Client<async_net::TcpStream>, address| {
+            client.read_memory(address, Width::Bits32, 1).await.unwrap()[0]
+        };
+        // ITM_TCR: ITMENA; ITM_TER: port 0; TPIU_ACPR: prescaler - 1; TPIU_SPPR: 2 for
+        // UART; DBGMCU_CR: TRACE_IOEN.
+        assert_eq!(word(client, 0xE000_0E80).await & 1, 1, "ITM_TCR");
+        assert_eq!(word(client, 0xE000_0E00).await & 1, 1, "ITM_TER");
+        assert_eq!(word(client, 0xE004_0010).await, 3, "TPIU_ACPR");
+        assert_eq!(word(client, 0xE004_00F0).await, 2, "TPIU_SPPR");
+        assert_eq!(word(client, 0xE004_2004).await & 0x20, 0x20, "DBGMCU_CR");
+
+        let data = collect_trace(&mut trace, PERIOD * 5).await;
+        target.client().swo_stop(TPIU).await.unwrap();
+
+        let mut decoder = ItmDecoder::new();
+        let mut writes = Vec::new();
+        decoder.push(&data, &mut writes);
+        let text: Vec<u8> = writes
+            .iter()
+            .filter(|write| write.port() == 0)
+            .flat_map(|write| write.data().to_vec())
+            .collect();
+        let text = String::from_utf8_lossy(&text);
+        eprintln!("SWO: {} bytes, text {text:?}", data.len());
+
+        if env::var_os("STM32F3_SWO_WIRED").is_some() {
+            let lines = loop_lines(&text);
+            assert!(lines.len() >= 3, "too few SWO lines: {text:?}");
+            assert!(
+                lines.iter().all(|(loops, value)| *value == loops * loops),
+                "{lines:?}"
+            );
         }
     });
 }

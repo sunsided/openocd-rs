@@ -61,8 +61,9 @@
 //!
 //! The docs of each parser say "observed" for a reply that a real OpenOCD 0.12.0 gave, and
 //! "from the source" for a format that is taken from the source at the tag `v0.12.0` and
-//! was not seen. No target hardware was available, thus all replies that need a target
-//! with memory, registers or flash are from the source.
+//! was not seen. Many replies that need a target with memory, registers or flash are from
+//! the source. The integration tests `board::hardware_stm32f3discovery_*` check the
+//! methods that they use on an STM32F3 Discovery board.
 //!
 //! CI runs the live tests against upstream master and the Espressif fork too. Where their
 //! replies differ, the docs of the method say so. `docs/compatibility.md` in the
@@ -85,6 +86,7 @@ mod parse;
 mod quote;
 mod registers;
 mod rtt;
+mod swo;
 mod targets;
 #[cfg(test)]
 pub(crate) mod testing;
