@@ -295,7 +295,21 @@ fn start(state: &mut State) {
 
     let mut adapter = vec![Step::File(PathBuf::from(script))];
 
-    if let Some(serial) = device.serial.as_deref().filter(|serial| is_plain(serial)) {
+    // The serial number selects one of several equal adapters. With one adapter it is
+    // left out: OpenOCD 0.12.0 ends with "buffer overflow detected" for `adapter serial`
+    // with a CMSIS-DAP v1 adapter (observed with `c251:f001`).
+    let twins = state
+        .adapters
+        .devices
+        .iter()
+        .filter(|other| {
+            (other.vendor_id, other.product_id) == (device.vendor_id, device.product_id)
+        })
+        .count();
+
+    if twins > 1
+        && let Some(serial) = device.serial.as_deref().filter(|serial| is_plain(serial))
+    {
         adapter.push(Step::Command(format!("adapter serial {serial}")));
     }
 
@@ -658,18 +672,41 @@ mod tests {
         );
     }
 
-    /// The script selection gets the interface script and the serial number.
-    #[test]
-    fn start_has_the_adapter_steps() {
-        let mut state = state();
-        state.update(Message::Devices(Ok(vec![UsbDevice {
+    /// Returns a CMSIS-DAP adapter with the serial number `serial`.
+    fn dap(serial: &str) -> UsbDevice {
+        UsbDevice {
             vendor_id: 0xc251,
             product_id: 0xf001,
             manufacturer: None,
             product: Some("CMSIS-DAP_LU".to_owned()),
-            serial: Some("ABC123".to_owned()),
+            serial: Some(serial.to_owned()),
             adapter: openocd::config::adapters::identify(0xc251, 0xf001, Some("CMSIS-DAP_LU")),
-        }])));
+        }
+    }
+
+    /// With one adapter of its kind, the script selection gets the interface script only:
+    /// OpenOCD 0.12.0 crashes on `adapter serial` with a CMSIS-DAP v1 adapter.
+    #[test]
+    fn single_adapter_has_no_serial() {
+        let mut state = state();
+        state.update(Message::Devices(Ok(vec![dap("ABC123")])));
+
+        type_keys(&mut state, "s");
+
+        let Some(Overlay::Picker(picker)) = &state.overlay else {
+            panic!("no picker: {:?}", state.overlay);
+        };
+        assert_eq!(
+            picker.adapter,
+            [Step::File(PathBuf::from("interface/cmsis-dap.cfg"))]
+        );
+    }
+
+    /// With two equal adapters, the script selection also gets the serial number.
+    #[test]
+    fn start_has_the_adapter_steps() {
+        let mut state = state();
+        state.update(Message::Devices(Ok(vec![dap("ABC123"), dap("XYZ789")])));
 
         type_keys(&mut state, "s");
 

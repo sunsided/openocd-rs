@@ -93,13 +93,6 @@ impl Instance {
         }
     }
 
-    /// Returns the address of the Tcl port, as `host:port`.
-    #[cfg(feature = "tui")]
-    #[must_use]
-    pub fn address(&self) -> &str {
-        &self.address
-    }
-
     /// Returns a consumer for the log lines of the session. `None` for an attached
     /// instance, which has no log here.
     #[cfg(feature = "tui")]
@@ -214,7 +207,7 @@ impl Instance {
     }
 
     /// Returns the address of the Tcl port, as `host:port`.
-    #[cfg(feature = "dap")]
+    #[cfg(any(feature = "dap", feature = "tui"))]
     #[must_use]
     pub fn address(&self) -> &str {
         &self.address
