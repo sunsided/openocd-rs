@@ -9,6 +9,7 @@
 //! - [`output`] writes results and errors as text or JSON.
 //! - [`failure`] has the failure type and the exit codes.
 //! - [`interrupt`] handles Ctrl-C.
+//! - `mcp` has the MCP server of `ocdctl mcp`, with the feature `mcp`.
 //!
 //! # End of the process
 //!
@@ -24,6 +25,8 @@ mod commands;
 mod failure;
 mod instance;
 mod interrupt;
+#[cfg(feature = "mcp")]
+mod mcp;
 mod output;
 
 use std::io::{self, Write};
@@ -83,20 +86,35 @@ fn run(cli: &Cli, matches: &ArgMatches, output: &Output) -> Result<(), Failure> 
         Command::Offline(Offline::Completions { shell }) => completions(*shell),
         Command::Online(command) => {
             let plan = Plan::new(matches, cli.options.attach.as_deref())?;
-            let setup = Setup {
-                binary: cli.options.openocd.as_ref(),
-                search: &cli.options.search,
-                limit: cli.options.timeout.unwrap_or(commands::DEFAULT_LIMIT),
-            };
 
             async_io::block_on(Box::pin(online(
                 command,
                 &plan,
-                &setup,
+                &setup(&cli.options),
                 &cli.options,
                 output,
             )))
         }
+        #[cfg(feature = "mcp")]
+        Command::Mcp(arguments) => {
+            let plan = Plan::new(matches, cli.options.attach.as_deref())?;
+
+            async_io::block_on(Box::pin(mcp::serve(
+                &plan,
+                &setup(&cli.options),
+                &cli.options,
+                arguments,
+            )))
+        }
+    }
+}
+
+/// Returns what a session needs besides its steps, from the options of the command line.
+fn setup(options: &Options) -> Setup<'_> {
+    Setup {
+        binary: options.openocd.as_ref(),
+        search: &options.search,
+        limit: options.timeout.unwrap_or(commands::DEFAULT_LIMIT),
     }
 }
 

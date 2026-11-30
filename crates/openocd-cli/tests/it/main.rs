@@ -7,6 +7,7 @@
 //! - `attach` and `spawn`: the two ways to get an OpenOCD instance.
 //! - `run_control`, `flash` and `discovery`: the commands of these groups.
 //! - `streams`: `events` and the RTT commands.
+//! - `mcp`: the MCP server, with the feature `mcp`.
 //! - `live`: ignored tests against a real OpenOCD with the dummy adapter.
 //!
 //! The modules are test code as a whole, so that the helpers can unwrap.
@@ -19,6 +20,9 @@ mod discovery;
 mod flash;
 #[cfg(test)]
 mod live;
+#[cfg(test)]
+#[cfg(feature = "mcp")]
+mod mcp;
 #[cfg(test)]
 mod run_control;
 #[cfg(test)]
