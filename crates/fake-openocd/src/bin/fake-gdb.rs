@@ -135,7 +135,7 @@ impl Fake {
             "-target-select" => self.connect(token, rest),
             "-thread-info" => vec![self.threads(token)],
             "-stack-list-frames" => vec![format!(
-                r#"{token}^done,stack=[{FRAME},frame={{level="1",addr="0x08000080",func="Reset_Handler",arch="armv7e-m"}}]"#
+                r#"{token}^done,stack=[frame={{level="0",addr="0x08000100",func="main",file="main.c",fullname="/src/main.c",line="10",arch="armv7e-m"}},frame={{level="1",addr="0x08000080",func="Reset_Handler",arch="armv7e-m"}}]"#
             )],
             "-exec-continue" => self.resume(token),
             "-exec-interrupt" => self.interrupt(token),

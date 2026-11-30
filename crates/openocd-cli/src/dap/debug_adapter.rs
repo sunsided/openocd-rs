@@ -6,8 +6,11 @@
 //! are handled at once, so that events keep their sequence.
 //!
 //! - [`start`] has the requests that start and configure the debug run.
+//! - [`run_control`] has the run-control requests and the events of the execution
+//!   records.
 //! - [`stop`] has `disconnect` and the end of GDB and of the session.
 
+mod run_control;
 mod start;
 mod stop;
 
@@ -39,6 +42,10 @@ enum Flow {
 
 /// What the debug adapter knows about the target behind GDB.
 #[derive(Debug, Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one fact that a different GDB record or DAP request sets"
+)]
 struct Target {
     /// GDB is connected to a GDB port.
     connected: bool,
@@ -48,6 +55,13 @@ struct Target {
 
     /// The DAP client sent `configurationDone`.
     configured: bool,
+
+    /// A DAP request let the target run. The next `*running` is not a `continued`
+    /// event.
+    expect_running: bool,
+
+    /// The thread of the last stop. `None` before the first stop.
+    thread: Option<i64>,
 }
 
 /// The debug adapter: the DAP side, the GDB process and the session.
@@ -128,6 +142,8 @@ impl<'a> DebugAdapter<'a> {
                 connected: false,
                 running: false,
                 configured: false,
+                expect_running: false,
+                thread: None,
             },
         }
     }
@@ -233,10 +249,7 @@ impl<'a> DebugAdapter<'a> {
     fn record(&mut self, record: Record) -> Result<(), Failure> {
         match record {
             Record::Stream { kind, text } => self.stream(kind, &text),
-            Record::Async { class, results, .. } => {
-                self.execution(&class, &results);
-                Ok(())
-            }
+            Record::Async { class, results, .. } => self.execution(&class, &results),
             Record::Result { .. } | Record::Prompt => Ok(()),
         }
     }
@@ -271,11 +284,15 @@ impl<'a> DebugAdapter<'a> {
     }
 
     /// Handles an async record. Only `*running` and `*stopped` change the state.
-    fn execution(&mut self, class: &str, _results: &Tuple) {
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    fn execution(&mut self, class: &str, results: &Tuple) -> Result<(), Failure> {
         match class {
-            "running" => self.target.running = true,
-            "stopped" => self.target.running = false,
-            _ => {}
+            "running" => self.on_running(),
+            "stopped" => self.on_stopped(results),
+            _ => Ok(()),
         }
     }
 
@@ -375,10 +392,12 @@ impl<'a> DebugAdapter<'a> {
             "configurationDone" => Ok(self.configuration_done()),
             "threads" => self.threads().await,
             "disconnect" => self.disconnect().await,
-            other => Err(Failure::new(
-                Kind::Unsupported,
-                format!("ocdctl dap does not support the request `{other}`"),
-            )),
+            other => self.run_control(other, arguments).await.unwrap_or_else(|| {
+                Err(Failure::new(
+                    Kind::Unsupported,
+                    format!("ocdctl dap does not support the request `{other}`"),
+                ))
+            }),
         }
     }
 

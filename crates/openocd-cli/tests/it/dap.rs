@@ -474,6 +474,164 @@ fn terminate_signal_stops_the_session() {
     wait_until("the stand-in is gone", || !accepts(port));
 }
 
+/// After `configurationDone`, the target that GDB halted at the connection is reported
+/// as a stop with the reason `entry`.
+#[test]
+fn configuration_done_reports_the_entry_stop() {
+    let (mut dap, _listener) = attached();
+
+    let stop = dap.event("stopped");
+
+    assert_eq!(
+        stop,
+        json!({ "reason": "entry", "threadId": 1, "allThreadsStopped": true })
+    );
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `continue` lets the target run without a `continued` event. `pause` halts it, and a
+/// `stopped` event with the reason `pause` follows.
+#[test]
+fn continue_and_pause() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    let resumed = dap.success("continue", &json!({ "threadId": 1 }));
+    dap.success("pause", &json!({ "threadId": 1 }));
+    let stop = dap.event("stopped");
+
+    assert_eq!(resumed, json!({ "allThreadsContinued": true }));
+    assert_eq!(stop["reason"], "pause", "{stop}");
+    assert_eq!(stop["threadId"], 1, "{stop}");
+    assert!(
+        !dap.events.iter().any(|event| event["event"] == "continued"),
+        "{:?}",
+        dap.events
+    );
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `next`, `stepIn` and `stepOut` send their GDB commands for the thread, and each step
+/// gives a `stopped` event with the reason `step`.
+#[test]
+fn steps_give_stops() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    for (request, granularity, command) in [
+        ("next", "statement", "-exec-next --thread 1"),
+        ("stepIn", "statement", "-exec-step --thread 1"),
+        ("next", "instruction", "-exec-next-instruction --thread 1"),
+        ("stepIn", "instruction", "-exec-step-instruction --thread 1"),
+        ("stepOut", "statement", "-exec-finish --thread 1"),
+    ] {
+        dap.success(
+            request,
+            &json!({ "threadId": 1, "granularity": granularity }),
+        );
+        let stop = dap.event("stopped");
+
+        assert_eq!(stop["reason"], "step", "{request}: {stop}");
+        assert!(dap.stderr().contains(command), "{command} is absent");
+    }
+
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `stackTrace` gives the frames with the source of GDB.
+#[test]
+fn stack_trace_has_the_source() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+
+    let body = dap.success(
+        "stackTrace",
+        &json!({ "threadId": 1, "startFrame": 0, "levels": 20 }),
+    );
+    let frames = body["stackFrames"].as_array().unwrap();
+
+    assert_eq!(frames.len(), 2, "{body}");
+    assert_eq!(frames[0]["name"], "main");
+    assert_eq!(frames[0]["line"], 10);
+    assert_eq!(frames[0]["source"]["path"], "/src/main.c");
+    assert_eq!(frames[1]["line"], 0);
+    assert!(
+        dap.stderr().contains("-stack-list-frames --thread 1 0 19"),
+        "{}",
+        dap.stderr()
+    );
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `restart` resets the target through GDB while it runs, then reports the stop.
+#[test]
+fn restart_resets_the_target() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+    dap.success("continue", &json!({ "threadId": 1 }));
+
+    dap.success("restart", &json!({}));
+    let stop = dap.event("stopped");
+    let stop = if stop["reason"] == "pause" {
+        dap.event("stopped")
+    } else {
+        stop
+    };
+
+    assert_eq!(stop["reason"], "entry", "{stop}");
+    let stderr = dap.stderr();
+    for expected in [
+        "-exec-interrupt",
+        r#"-interpreter-exec console "monitor reset halt""#,
+        r#"-interpreter-exec console "maintenance flush register-cache""#,
+    ] {
+        assert!(stderr.contains(expected), "{expected} is absent: {stderr}");
+    }
+    assert_eq!(dap.close_input(), Some(0));
+}
+
+/// `disconnect` while the target runs halts it first, because GDB refuses the detach of
+/// a running target.
+#[test]
+fn disconnect_halts_a_running_target() {
+    let (mut dap, _listener) = attached();
+    dap.event("stopped");
+    dap.success("continue", &json!({ "threadId": 1 }));
+
+    dap.success("disconnect", &json!({}));
+
+    assert_eq!(dap.wait(), Some(0));
+    let stderr = dap.stderr();
+    let interrupt = stderr.find("-exec-interrupt").expect(&stderr);
+    let detach = stderr.find("-target-detach").expect(&stderr);
+    assert!(interrupt < detach, "{stderr}");
+    assert!(!stderr.contains("cannot detach"), "{stderr}");
+}
+
+/// Run control before `attach` is refused, and nothing reaches GDB.
+#[test]
+fn run_control_needs_a_target() {
+    let mut dap = Dap::fake(&[]);
+    dap.initialize();
+
+    for request in [
+        "continue",
+        "pause",
+        "next",
+        "stepIn",
+        "stepOut",
+        "restart",
+        "stackTrace",
+    ] {
+        let message = dap.failure(request, &json!({ "threadId": 1 }));
+
+        assert!(message.contains("launch or attach"), "{request}: {message}");
+    }
+
+    assert!(!dap.stderr().contains("-exec"), "{}", dap.stderr());
+    assert_eq!(dap.close_input(), Some(0));
+}
+
 /// With a real GDB on `PATH`, `initialize` passes the version check. No target is
 /// necessary: the dummy adapter of OpenOCD opens no GDB port.
 #[test]

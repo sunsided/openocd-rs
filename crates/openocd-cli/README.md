@@ -278,11 +278,29 @@ The debug adapter ignores the other fields, for example `type`, `request` and `n
 |---|---|
 | `initialize` | Starts GDB, checks its version, and returns the DAP capabilities |
 | `launch`, `attach` | Connects GDB with `-target-select extended-remote`. GDB stops the target. The DAP event `initialized` follows the response |
-| `configurationDone` | Marks the end of the configuration |
+| `configurationDone` | Marks the end of the configuration. If the target is halted, the DAP event `stopped` with the reason `entry` follows |
 | `threads` | The threads of GDB (`-thread-info`). Before the connection, the list is empty |
-| `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started |
+| `continue` | `-exec-continue`. All threads run |
+| `pause` | `-exec-interrupt`. The DAP event `stopped` with the reason `pause` follows |
+| `next`, `stepIn`, `stepOut` | `-exec-next`, `-exec-step`, `-exec-finish` for the thread. With the granularity `instruction`, `next` and `stepIn` use `-exec-next-instruction` and `-exec-step-instruction` |
+| `restart` | Resets the target: `monitor reset halt` through GDB, then a flush of the register cache of GDB. The DAP event `stopped` with the reason `entry` follows. A running target is halted first |
+| `stackTrace` | The frames of `-stack-list-frames`, with the source file and line when GDB knows them |
+| `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started. A running target is halted first, because GDB refuses to detach from it |
 
-The debug adapter refuses each other DAP request. `disconnect` ignores
+The DAP capabilities are `supportsConfigurationDoneRequest`, `supportsRestartRequest`
+(the reset) and `supportsSteppingGranularity`. The debug adapter refuses each other DAP
+request. Breakpoints, scopes, variables, memory and disassembly are not part of it yet.
+
+GDB thread numbers are the DAP thread ids. Without an RTOS, OpenOCD gives GDB one thread
+for the target behind the GDB port. With `-rtos hwthread`, each core of the target is a
+thread.
+
+The DAP events come from the execution records of GDB: `*stopped` gives `stopped`, with
+the reason `breakpoint`, `data breakpoint`, `step`, `pause` (`SIGINT`), `exception` (other
+signals) or `entry` (a stop without reason, for example at the connection). GDB reasons
+outside this list go to the DAP client unchanged. A `*running` that no DAP request caused
+gives `continued`. An exit of the program gives `exited` and `terminated`, and the end of
+GDB gives `terminated`. `disconnect` ignores
 `terminateDebuggee`, because a debug adapter cannot end the firmware: the debug adapter
 does not declare `supportTerminateDebuggee`. What the target does after the detach depends
 on OpenOCD and its config scripts, for example on a handler for the target event

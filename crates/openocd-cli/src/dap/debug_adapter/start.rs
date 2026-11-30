@@ -22,6 +22,12 @@ use crate::instance::{Instance, Setup, limited};
 struct Capabilities {
     /// The debug adapter takes `configurationDone`.
     supports_configuration_done_request: bool,
+
+    /// The debug adapter takes `restart`: the reset of the target.
+    supports_restart_request: bool,
+
+    /// `next` and `stepIn` take the granularity `instruction`.
+    supports_stepping_granularity: bool,
 }
 
 /// One thread in the response to `threads`.
@@ -57,6 +63,8 @@ impl DebugAdapter<'_> {
 
         Ok(json!(Capabilities {
             supports_configuration_done_request: true,
+            supports_restart_request: true,
+            supports_stepping_granularity: true,
         }))
     }
 
@@ -221,9 +229,14 @@ impl DebugAdapter<'_> {
         Ok(Value::Null)
     }
 
-    /// Answers `configurationDone`.
+    /// Answers `configurationDone`. When the target is halted, the DAP event `stopped`
+    /// with the reason `entry` follows: GDB stops the target when it connects.
     pub(super) fn configuration_done(&mut self) -> Value {
         self.target.configured = true;
+
+        if let Some(stop) = self.entry_stop() {
+            self.defer("stopped", stop);
+        }
 
         Value::Null
     }
