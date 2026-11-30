@@ -38,10 +38,11 @@ Add the crate with the features that you need. Version 0.1.0 on crates.io has th
 
 ```toml
 [dependencies]
-openocd = { git = "https://github.com/sunsided/openocd-rs", features = ["process"] }
+openocd = { git = "https://github.com/sunsided/openocd-rs", branch = "main", features = ["process"] }
 ```
 
-Attach to an OpenOCD instance that runs already, with the feature `async-net`:
+Attach to an OpenOCD instance that runs already, with the feature `async-net`. The code runs
+in an async function on any executor; the error type is `openocd::tcl::Error`:
 
 ```rust
 use openocd::tcl::async_net::connect;

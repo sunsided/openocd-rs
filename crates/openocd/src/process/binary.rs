@@ -54,6 +54,8 @@ impl OpenOcd {
     ///     .config("board/stm32f3discovery.cfg")
     ///     .spawn()
     ///     .await?;
+    ///
+    /// let status = session.shutdown().await?;
     /// # Ok::<(), openocd::process::Error>(())
     /// # });
     /// ```
