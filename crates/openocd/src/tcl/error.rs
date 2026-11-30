@@ -50,6 +50,12 @@ pub enum Error {
     /// The text of a reply is not a valid Tcl list or dict.
     InvalidList(ListError),
 
+    /// The operation did not complete in the permitted time.
+    ///
+    /// OpenOCD can still run the command. See the module docs of [`tcl`](super) for the
+    /// effect on the client.
+    Timeout,
+
     /// An earlier request left the stream in an unknown position.
     ///
     /// Open a new connection.
@@ -74,6 +80,7 @@ impl fmt::Display for Error {
             }
             Self::Protocol(reply) => write!(f, "unexpected reply: {reply:?}"),
             Self::InvalidList(source) => write!(f, "invalid Tcl list: {source}"),
+            Self::Timeout => f.write_str("the operation did not complete in the permitted time"),
             Self::Poisoned => f.write_str("the client is poisoned; open a new connection"),
         }
     }
