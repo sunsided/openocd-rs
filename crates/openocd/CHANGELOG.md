@@ -6,11 +6,10 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.1.1](https://github.com/sunsided/openocd-rs/compare/openocd-v0.1.0...openocd-v0.1.1) - 2026-11-30
+## [0.2.0](https://github.com/sunsided/openocd-rs/compare/openocd-v0.1.0...openocd-v0.2.0) - 2026-11-30
 
 ### Added
 
-- Add release-plz and the tag-driven publish to crates.io
 - Add a security policy and changelogs for both crates
 - Add shell completions and document the output of ocdctl
 - Add a hardware test example for the STM32F3 Discovery

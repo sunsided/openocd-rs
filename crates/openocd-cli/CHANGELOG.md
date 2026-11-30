@@ -10,7 +10,6 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Add release-plz and the tag-driven publish to crates.io
 - Add the MCP server ocdctl mcp with scoped tools
 - Add a security policy and changelogs for both crates
 - Add live tests of ocdctl against a real OpenOCD
