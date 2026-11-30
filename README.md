@@ -10,8 +10,8 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 
 | Crate | Purpose | State |
 |---|---|---|
-| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable; crates.io has 0.1.0 with the Tcl-RPC client only |
-| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl`, an MCP server for AI agents with the feature `mcp`, and a debug adapter for editors with the feature `dap` | Not published yet |
+| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable; released on crates.io |
+| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl`, an MCP server for AI agents with the feature `mcp`, and a debug adapter for editors with the feature `dap` | Usable; released on crates.io |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
 
@@ -34,12 +34,14 @@ has the commands, the JSON output and the exit codes.
 
 ## Getting started
 
-Add the crate with the features that you need. Version 0.1.0 on crates.io has the Tcl-RPC client only, so use the Git repository for the rest:
+Add the crate with the features that you need:
 
 ```toml
 [dependencies]
-openocd = { git = "https://github.com/sunsided/openocd-rs", branch = "main", features = ["process"] }
+openocd = { version = "0.2", features = ["process"] }
 ```
+
+The Git repository has the changes since the last release.
 
 Attach to an OpenOCD instance that runs already, with the feature `async-net`. The code runs
 in an async function on any executor; the error type is `openocd::tcl::Error`:
@@ -136,9 +138,10 @@ MSVC). A cross build from Linux to these targets needs a C cross compiler.
 
 ## Supported OpenOCD versions
 
-The tests use OpenOCD 0.12.0 from the Debian package, with the dummy adapter only. No test
-used a real target yet. Nobody checked other variants, such as upstream master and vendor
-forks, yet. The typed client
+The automated tests use OpenOCD 0.12.0 from the Debian package, with the dummy adapter.
+OpenOCD 0.12.0 was also used by hand with two real targets: an Arduino MKR WiFi 1010
+(SAMD21) through a CMSIS-DAP adapter, and an STM32F3Discovery through its ST-LINK/V2.
+Nobody checked other variants, such as upstream master and vendor forks, yet. The typed client
 asks the OpenOCD instance which commands it has, and does not compare version numbers.
 
 ## Security
