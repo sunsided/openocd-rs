@@ -276,6 +276,15 @@ fn listing_follows_the_scopes() {
     let flash_names = flash.tool_names();
 
     assert_eq!(default.tool_names(), INSPECT_TOOLS);
+
+    let listed = default.request("tools/list", &json!({}));
+    let read_memory = &listed["result"]["tools"][4];
+    assert_eq!(read_memory["name"], "read_memory");
+    assert_eq!(
+        read_memory["inputSchema"]["properties"]["count"]["maximum"],
+        1024
+    );
+    assert_eq!(read_memory["annotations"]["readOnlyHint"], true);
     for (name, _) in one_tool_per_scope() {
         assert!(
             all_names.iter().any(|known| known == name),
@@ -487,4 +496,33 @@ fn terminate_signal_stops_the_session() {
 
     assert_eq!(mcp.wait(), Some(130), "{}", mcp.stderr());
     wait_until("the stand-in is gone", || !accepts(port));
+}
+
+/// A client of the revision 2026-07-28 sends no `initialize`: each request names the
+/// revision in `_meta`. The server lists the tools and refuses a tool of a scope that is
+/// off.
+#[test]
+fn stateless_revision_needs_no_handshake() {
+    let server = Server::start(Script::new());
+    let mut mcp = Mcp::attach(&server, &[]);
+    let meta = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1.0.0" },
+    });
+
+    let listed = mcp.request("tools/list", &json!({ "_meta": meta }));
+    let denied = mcp.request(
+        "tools/call",
+        &json!({ "_meta": meta, "name": "halt", "arguments": {} }),
+    );
+
+    assert_eq!(
+        listed["result"]["tools"].as_array().map(Vec::len),
+        Some(INSPECT_TOOLS.len()),
+        "{listed}"
+    );
+    assert_unknown_tool(&denied, "halt");
+    assert_eq!(mcp.close_input(), Some(0));
+    assert!(server.requests().is_empty(), "{:?}", server.requests());
 }
