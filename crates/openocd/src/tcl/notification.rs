@@ -151,6 +151,9 @@ fn decode_hex(hex: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
+mod proptests;
+
+#[cfg(test)]
 mod tests {
     use futures_lite::future::{block_on, poll_once};
 

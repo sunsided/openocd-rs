@@ -17,17 +17,17 @@ use openocd::process::{
 const FAKE: &str = env!("CARGO_BIN_EXE_fake-openocd");
 
 /// The time that a step on a busy CI machine can use before a test fails.
-const PATIENCE: Duration = Duration::from_secs(60);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
 
 /// A time limit that is short, for the steps that a test wants to fail.
-const SHORT: Duration = Duration::from_millis(300);
+pub(crate) const SHORT: Duration = Duration::from_millis(300);
 
 /// The time in which the stand-in must start and write its first lines, in the test
 /// that waits for a timeout. A slow machine needs more than a moment for this.
 const START: Duration = Duration::from_secs(5);
 
 /// Returns a builder that starts the stand-in with generous time limits.
-fn fake() -> Builder {
+pub(crate) fn fake() -> Builder {
     OpenOcd::builder()
         .binary(FAKE)
         .ready_timeout(PATIENCE)
@@ -37,17 +37,17 @@ fn fake() -> Builder {
 }
 
 /// Returns a builder for a stand-in with the given failure cases.
-fn fake_with(behaviour: &str) -> Builder {
+pub(crate) fn fake_with(behaviour: &str) -> Builder {
     fake().env("FAKE_OPENOCD", behaviour)
 }
 
 /// Reports if a process accepts connections on `port` of localhost.
-fn accepts(port: u16) -> bool {
+pub(crate) fn accepts(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
 /// Waits until `condition` holds. Panics when it does not hold after [`PATIENCE`].
-async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+pub(crate) async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
     let start = Instant::now();
 
     while !condition() {
@@ -68,7 +68,7 @@ async fn start_grandchild(session: &Session) -> u16 {
 }
 
 /// A value that can move to another thread, as a multi-thread executor needs it.
-fn assert_send<T: Send>(value: T) -> T {
+pub(crate) fn assert_send<T: Send>(value: T) -> T {
     value
 }
 

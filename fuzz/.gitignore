@@ -1,0 +1,7 @@
+target/
+artifacts/
+coverage/
+# Corpus files that a fuzz run adds. The curated seeds are the `seed-*` files, and they stay
+# in the repository.
+corpus/*/*
+!corpus/*/seed-*

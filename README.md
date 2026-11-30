@@ -62,6 +62,27 @@ let status = session.shutdown().await?;
 
 A session that is dropped kills its OpenOCD process.
 
+For hardware tests, `openocd::control` has the trait `TargetControl` (reset, halt, resume,
+memory as bytes) with an OpenOCD backend and a mock target in memory:
+
+```rust
+use openocd::control::harness::{wait_for_log_marker, with_target};
+
+let builder = OpenOcd::builder().config("board/stm32f3discovery.cfg");
+
+let passed = with_target(&builder, async |target, session| {
+    target.flash_and_run("firmware.elf").await?;
+
+    wait_for_log_marker(session, "TEST OK", Duration::from_secs(10)).await?;
+    Ok::<(), Box<dyn std::error::Error>>(())
+})
+.await?;
+```
+
+The example
+[`hil_stm32f3discovery`](https://github.com/sunsided/openocd-rs/blob/main/crates/openocd/examples/hil_stm32f3discovery.rs)
+shows a complete test run on a board.
+
 ## Security
 
 The Tcl-RPC port of OpenOCD has no authentication and no encryption. A client that can

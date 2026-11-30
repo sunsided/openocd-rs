@@ -140,6 +140,9 @@ where
 }
 
 #[cfg(test)]
+mod proptests;
+
+#[cfg(test)]
 mod tests {
     use futures_lite::future::block_on;
 

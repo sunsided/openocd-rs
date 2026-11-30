@@ -67,6 +67,9 @@ pub(crate) fn unwrap_reply(reply: String) -> Result<String, Error> {
 }
 
 #[cfg(test)]
+mod proptests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

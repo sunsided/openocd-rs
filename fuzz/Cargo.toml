@@ -1,0 +1,90 @@
+[package]
+name = "openocd-fuzz"
+description = "Fuzz targets for the parsers of the openocd crate (cargo-fuzz, libFuzzer)"
+version = "0.0.0"
+authors = ["Markus Mayer"]
+license = "EUPL-1.2 OR MIT OR Apache-2.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# The fuzz targets need nightly Rust and the libFuzzer runtime. Thus this package is a
+# workspace of its own. The root workspace does not see it, and the stable builds, clippy,
+# the MSRV check, cargo-deny and the docs job of the root stay as they are.
+[workspace]
+
+[dependencies]
+futures-lite = { version = "2", default-features = false, features = ["std"] }
+libfuzzer-sys = "0.4"
+openocd = { path = "../crates/openocd" }
+
+[[bin]]
+name = "client_reply"
+path = "fuzz_targets/client_reply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_reader"
+path = "fuzz_targets/frame_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "notifications"
+path = "fuzz_targets/notifications.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_dict"
+path = "fuzz_targets/parse_dict.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_list"
+path = "fuzz_targets/parse_list.rs"
+test = false
+doc = false
+bench = false
+
+# An exact copy of `[workspace.lints]` of the root: `workspace = true` does not reach a
+# separate workspace. `fuzz_target!` passes all lints, `unsafe_code` included. A target
+# reports a wrong result with `assert!`.
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_docs_in_private_items = "warn"
+mod_module_files = "deny"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+cognitive_complexity = "warn"
+unwrap_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+let_underscore_must_use = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+missing_assert_message = "deny"
+lossy_float_literal = "deny"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "allow"
