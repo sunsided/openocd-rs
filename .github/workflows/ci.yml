@@ -146,8 +146,20 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov,cargo-nextest
-      - run: cargo llvm-cov nextest --workspace --all-features --lcov --output-path lcov.info
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      # shortcut: llvm-cov stops with "no coverage data found" when the workspace has no
+      # tests. Remove this step and the two `if:` lines when the first tests are on main.
+      - name: Find tests
+        id: tests
+        run: |
+          if grep -rqE --include='*.rs' '^[[:space:]]*#\[([a-z_]+::)*test' crates; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No tests in the workspace. Coverage is skipped."
+          fi
+      - if: steps.tests.outputs.found == 'true'
+        run: cargo llvm-cov nextest --workspace --all-features --lcov --output-path lcov.info
+      - if: steps.tests.outputs.found == 'true'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: lcov.info
           fail_ci_if_error: true
