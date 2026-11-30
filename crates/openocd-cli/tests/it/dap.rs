@@ -8,6 +8,8 @@
 //! `launch` or `attach`, then the configuration after the `initialized` event, then
 //! `configurationDone`.
 
+mod views;
+
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener};
@@ -408,14 +410,14 @@ fn bad_requests_do_not_stop_the_debug_adapter() {
     dap.initialize();
 
     dap.write_raw("Content-Length: 8\r\n\r\nnot json");
-    let message = dap.failure("evaluate", &json!({ "expression": "x" }));
+    let message = dap.failure("completions", &json!({ "text": "x" }));
     let launch = dap.failure("launch", &json!({ "openocdArgs": ["-x", "1"] }));
     let flash = dap.failure(
         "launch",
         &json!({ "openocdArgs": ["-c", "init"], "flash": true }),
     );
 
-    assert!(message.contains("evaluate"), "{message}");
+    assert!(message.contains("completions"), "{message}");
     assert!(launch.contains("-x"), "{launch}");
     assert!(flash.contains("flash needs program"), "{flash}");
     dap.wait_stderr("not JSON");

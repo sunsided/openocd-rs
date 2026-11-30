@@ -69,6 +69,18 @@ struct Capabilities {
 
     /// The debug adapter takes `disassemble`.
     supports_disassemble_request: bool,
+
+    /// The debug adapter takes `setFunctionBreakpoints`.
+    supports_function_breakpoints: bool,
+
+    /// The debug adapter takes `setInstructionBreakpoints`.
+    supports_instruction_breakpoints: bool,
+
+    /// The debug adapter takes `setVariable`.
+    supports_set_variable: bool,
+
+    /// The debug adapter takes `evaluate` with the context `hover`.
+    supports_evaluate_for_hovers: bool,
 }
 
 /// One thread in the response to `threads`.
@@ -113,6 +125,10 @@ impl DebugAdapter<'_> {
             supports_read_memory_request: true,
             supports_write_memory_request: true,
             supports_disassemble_request: true,
+            supports_function_breakpoints: true,
+            supports_instruction_breakpoints: true,
+            supports_set_variable: true,
+            supports_evaluate_for_hovers: true,
         }))
     }
 
@@ -148,6 +164,8 @@ impl DebugAdapter<'_> {
         version?;
         gdb::check_version(&program, &text)?;
         self.execute("-gdb-set mi-async on").await?;
+        // `evaluate` must not run code of the target.
+        self.execute("-gdb-set may-call-functions off").await?;
 
         Ok(())
     }
@@ -298,6 +316,7 @@ impl DebugAdapter<'_> {
 
         // GDB stops the target when it connects.
         self.target.link = Link::Halted;
+        self.variables.forget_registers();
         self.defer("initialized", Value::Null);
 
         Ok(Value::Null)

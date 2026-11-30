@@ -288,12 +288,42 @@ The debug adapter ignores the other fields, for example `type`, `request` and `n
 | `readMemory` | `-data-read-memory-bytes`. The data is the readable part from the start, in base64. The rest is `unreadableBytes`. At most 32 KiB for each request |
 | `writeMemory` | `-data-write-memory-bytes`. At most 32 KiB for each request. GDB writes all bytes or none, thus `allowPartial` has no effect |
 | `disassemble` | `-data-disassemble` with source lines. The response has exactly `instructionCount` instructions, at most 1024. A position that GDB cannot disassemble is an instruction with the `presentationHint` `invalid` |
+| `setBreakpoints` | Replaces the breakpoints of one file: `-break-delete` for the old ones, `-break-insert --source <path> --line <line>` for each new one. The response has the line of GDB, which can be after the requested line |
+| `setFunctionBreakpoints` | Replaces the function breakpoints: `-break-insert <name>` |
+| `setInstructionBreakpoints` | Replaces the instruction breakpoints: `-break-insert *<address>` |
+| `scopes` | Two scopes for each frame: `Locals` and `Registers` |
+| `variables` | The locals (`-stack-list-variables`, then `-var-create` for each), the children of a value (`-var-list-children`), or the registers (`-data-list-register-values`, in hexadecimal) |
+| `setVariable` | `-var-assign` for a local or a child, an assignment to the register for a register. This writes to the target |
+| `evaluate` | The expression as a GDB variable object, read-only: see below |
 | `disconnect` | Detaches GDB, stops GDB, and stops a session that `launch` started. A running target is halted first, because GDB refuses to detach from it |
 
 The DAP capabilities are `supportsConfigurationDoneRequest`, `supportsRestartRequest`
 (the reset), `supportsSteppingGranularity`, `supportsReadMemoryRequest`,
-`supportsWriteMemoryRequest` and `supportsDisassembleRequest`. The debug adapter refuses
-each other DAP request. Breakpoints, scopes and variables are not part of it yet.
+`supportsWriteMemoryRequest`, `supportsDisassembleRequest`, `supportsFunctionBreakpoints`,
+`supportsInstructionBreakpoints`, `supportsSetVariable` and `supportsEvaluateForHovers`.
+The debug adapter refuses each other DAP request. Breakpoints have no conditions, hit
+counts or log messages.
+
+The DAP breakpoint id is the GDB breakpoint number. A location that GDB refuses gives a
+breakpoint with `verified: false` and the message of GDB. A stop at a breakpoint gives
+`hitBreakpointIds`. GDB selects hardware or software breakpoints: OpenOCD gives GDB a
+memory map, and GDB uses hardware breakpoints in the flash regions. A target has few
+hardware breakpoints (4 on a SAMD21), and one function can have more than one location.
+GDB inserts the breakpoints when the target resumes. With too many, GDB does not resume
+the target: the DAP client gets an `output` event with the reason and a `stopped` event
+with the reason `exception`, and the GDB log on the standard error names the breakpoint.
+GDB refuses to change breakpoints while the target runs. The debug adapter then halts the
+target, changes the breakpoints and lets the target run again, without a `stopped` event.
+
+A variables reference is valid until the target runs again. The limits are 4096
+references for each stop, 16 levels of children, 1000 children and 256 locals for each
+request, and 1024 registers. A value beyond a limit has no children.
+
+`evaluate` does not change the target, in each context (`watch`, `hover`, `repl` and the
+others). The debug adapter sets `may-call-functions off` in GDB at the start, and
+`may-write-memory off` and `may-write-registers off` for the time of each evaluation.
+GDB then refuses an assignment or a function call in the expression. The `repl` context
+takes expressions, not GDB commands. Use `setVariable` to change a value.
 
 A memory reference is an address: `0x` and hexadecimal digits, or decimal digits. The
 memory requests and `disassemble` need a halted target, because GDB refuses them while the

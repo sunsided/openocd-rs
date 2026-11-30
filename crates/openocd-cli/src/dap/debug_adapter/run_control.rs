@@ -15,13 +15,13 @@
 //! know that the target changed, thus the debug adapter then flushes the register cache
 //! of GDB and reports a stop with the reason `entry`.
 //!
-//! `stackTrace` gives only the frames of `-stack-list-frames`, so that a DAP client can
-//! show the stop location. Scopes and variables are for a later change.
+//! `stackTrace` gives the frames of `-stack-list-frames`. A stop at a breakpoint gives
+//! `hitBreakpointIds` with the GDB breakpoint number, which is the DAP breakpoint id.
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{DebugAdapter, LineBase, Link};
+use super::{DebugAdapter, LineBase, Link, report};
 use crate::dap::config;
 use crate::dap::mi::{self, Tuple};
 use crate::failure::{Failure, Kind};
@@ -188,7 +188,7 @@ impl DebugAdapter<'_> {
     /// # Errors
     ///
     /// The [`Failure`] of the command.
-    async fn run_command(&mut self, command: &str) -> Result<(), Failure> {
+    pub(super) async fn run_command(&mut self, command: &str) -> Result<(), Failure> {
         self.target.expect_running = true;
         let result = self.execute(command).await;
 
@@ -197,6 +197,8 @@ impl DebugAdapter<'_> {
         match result {
             Ok(_) => {
                 self.target.link = Link::Running;
+                self.target.run_token = Some(self.last_token);
+                self.variables.invalidate();
                 Ok(())
             }
             Err(failure) => {
@@ -222,6 +224,7 @@ impl DebugAdapter<'_> {
 
         self.console("monitor reset halt").await?;
         self.flush_registers().await?;
+        self.variables.invalidate();
 
         let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
         self.defer("stopped", stopped_body("entry", thread, true));
@@ -336,6 +339,7 @@ impl DebugAdapter<'_> {
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_running(&mut self) -> Result<(), Failure> {
         self.target.link = Link::Running;
+        self.variables.invalidate();
 
         if std::mem::take(&mut self.target.expect_running) || !self.target.configured {
             return Ok(());
@@ -356,6 +360,7 @@ impl DebugAdapter<'_> {
     /// A [`Failure`] when the standard output fails.
     pub(super) fn on_stopped(&mut self, results: &Tuple) -> Result<(), Failure> {
         self.target.halted();
+        self.target.run_token = None;
 
         if let Some(thread) = results.text("thread-id").and_then(|id| id.parse().ok()) {
             self.target.thread = Some(thread);
@@ -365,12 +370,24 @@ impl DebugAdapter<'_> {
             return Ok(());
         }
 
+        if self.target.quiet && results.text("signal-name") == Some("SIGINT") {
+            self.target.own_stop = true;
+            return Ok(());
+        }
+
         match stop_reason(results) {
             Stop::Halted(reason) => {
                 let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
                 let all = results.text("stopped-threads") == Some("all");
+                let mut body = stopped_body(&reason, thread, all);
 
-                self.event("stopped", stopped_body(&reason, thread, all))
+                if let (Some(number), Some(fields)) =
+                    (breakpoint_number(results), body.as_object_mut())
+                {
+                    fields.insert("hitBreakpointIds".to_owned(), json!([number]));
+                }
+
+                self.event("stopped", body)
             }
             Stop::Exited(code) => {
                 self.target.link = Link::Disconnected;
@@ -378,6 +395,42 @@ impl DebugAdapter<'_> {
                 self.event("terminated", Value::Null)
             }
         }
+    }
+
+    /// Handles a second result record `^error` of a command that let the target run.
+    ///
+    /// GDB first reports `^running`, then inserts the breakpoints. When an insert fails,
+    /// for example with more breakpoints than the target has hardware breakpoints, GDB
+    /// reports `^error` with the same token and the target stays halted (observed with
+    /// GDB 17.1 on a SAMD21). The DAP client then gets a `stopped` event.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] when the standard output fails.
+    pub(super) fn run_refused(&mut self, results: &Tuple) -> Result<(), Failure> {
+        let message = results.text("msg").unwrap_or("GDB reported an error");
+        self.target.run_token = None;
+        self.target.halted();
+        report(&format!("the target did not run: {message}"));
+
+        if !self.target.configured {
+            return Ok(());
+        }
+
+        let text = format!(
+            "The target did not run: {message} The GDB log on the standard error has the reason, for example a failed insert of a hardware breakpoint.\n"
+        );
+        self.event("output", json!({ "category": "important", "output": text }))?;
+
+        let thread = self.target.thread.unwrap_or(DEFAULT_THREAD);
+        let mut body = stopped_body("exception", thread, true);
+
+        if let Some(fields) = body.as_object_mut() {
+            fields.insert("description".to_owned(), json!("The target did not run"));
+            fields.insert("text".to_owned(), json!(message));
+        }
+
+        self.event("stopped", body)
     }
 
     /// Returns the `stopped` event for `configurationDone` when the target is halted.
@@ -420,6 +473,29 @@ pub fn stop_reason(results: &Tuple) -> Stop {
     };
 
     Stop::Halted(reason.to_owned())
+}
+
+/// Returns the GDB number of the breakpoint of a `breakpoint-hit` stop.
+fn breakpoint_number(results: &Tuple) -> Option<u64> {
+    if results.text("reason") != Some("breakpoint-hit") {
+        return None;
+    }
+
+    results.text("bkptno")?.parse().ok()
+}
+
+/// Returns the thread and the frame level of the DAP frame id `id`: the inverse of the
+/// id in [`frame`]. Returns `None` for a negative id.
+#[must_use]
+pub fn frame_location(id: i64) -> Option<(i64, i64)> {
+    if id < 0 {
+        return None;
+    }
+
+    Some((
+        id.checked_div(FRAMES_PER_THREAD)?,
+        id.checked_rem(FRAMES_PER_THREAD)?,
+    ))
 }
 
 /// Reads an exit code. GDB writes it in octal.
