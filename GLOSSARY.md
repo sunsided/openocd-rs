@@ -148,3 +148,17 @@ _Avoid_: driver, provider, adapter
 **RTT channel**:
 One numbered data stream of SEGGER RTT between a target and the host.
 _Avoid_: channel (without "RTT"), stream
+
+### Editors and debuggers
+
+**GDB port**:
+The TCP port on which an OpenOCD instance offers the GDB remote protocol for one target.
+_Avoid_: gdbserver, debug port
+
+**DAP client**:
+An editor or an IDE that controls a debug run through the Debug Adapter Protocol.
+_Avoid_: host, development tool, front end, IDE (an IDE is one kind)
+
+**Debug adapter**:
+A program that translates between a DAP client and a debugger, for example GDB.
+_Avoid_: adapter (an adapter is hardware), DAP server, debug server
