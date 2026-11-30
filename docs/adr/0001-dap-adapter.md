@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 ---
 
-# No own debug adapter now; document the chain of GDB and OpenOCD first
+# A debug adapter that drives GDB through GDB/MI
 
-We do not build a debug adapter for the DAP epic (#73) now. The docs first show how a DAP
-client uses GDB and OpenOCD, through Cortex-Debug or through the DAP mode of GDB. After a
-board test of that chain, and only if a user asks for more, a thin `ocdctl dap` over
-`gdb -i=dap` (option D) is the only build path.
+`ocdctl dap` is a debug adapter that starts GDB, connects it to the GDB port of an
+OpenOCD instance, and translates DAP requests into GDB/MI commands (option B). GDB does
+the source-level work; the debug adapter adds the session lifecycle of OpenOCD and RTT
+output, for each DAP client.
 
 This record answers #74. The terms are in the [glossary](../../GLOSSARY.md). The
 [sources](#sources) section gives each source and the date on which we read it. A source
@@ -207,48 +207,50 @@ needs an extension for each debug type [vscode-debugger].
 
 ## Decision
 
-We recommend option C now, and option D as the only later build path.
+The maintainer chose option B on 2026-11-30. The record first recommended option C now
+and option D later; the analysis of all four options stays above for reference.
 
-1. **We reject A.** It costs about 40 to 60 days and repeats probe-rs-debug. The
+1. **B: `ocdctl dap` drives GDB through GDB/MI.** GDB does the line tables, the stack
+   unwinding, the variables and the breakpoints. The debug adapter owns the DAP side, the
+   GDB/MI side, and the OpenOCD session.
+2. **We reject A.** It costs about 40 to 60 days and repeats probe-rs-debug. The
    shortcut through probe-rs-debug fails `cargo deny`. A DWARF unwinder is the largest
    panic risk in the workspace.
-2. **We reject B.** It repeats Cortex-Debug with less function. GDB 14.1 and later
-   already speaks DAP, thus a GDB/MI translation is work that GDB does itself.
-3. **C comes first.** The recipe of C is the same chain that D wraps: DAP client, GDB, GDB
-   port, OpenOCD. The board test of that recipe is necessary for D too. Thus C loses no
-   work.
-4. **D is a go only if two conditions are true.** The recipe of C passes on the
-   STM32F3Discovery, and a user asks for a DAP client other than VS Code or for RTT in the
-   debug console. Then D adds the two things that the other tools do not give: the
-   session lifecycle and RTT output, for each DAP client.
+3. **Not D.** D depends on the DAP mode of GDB, which needs GDB 14.1 or later with
+   Python. GDB/MI works with older GDB builds and with GDB builds without Python, for
+   example some vendor toolchains, and it gives the debug adapter full control of each
+   request.
+4. **The GDB/MI parser is hand-written.** No maintained crate exists. It is a parser of
+   untrusted input: it gets property tests and a fuzz target, as the Tcl-RPC parsers do.
+   The debug adapter requests one MI version (`-i=mi3`) and checks the GDB version at the
+   start.
 
 The answer to the acceptance criteria of #74:
 
 - difference from probe-rs and Cortex-Debug: see
   [What makes this project different](#what-makes-this-project-different);
-- GDB or Tcl-only: GDB. Without GDB, source-level debugging needs our own DWARF code
-  (option A);
-- go or no-go: no-go for an own debug adapter now; a conditional go for option D.
+- GDB or Tcl-only: GDB, through GDB/MI;
+- go or no-go: go for option B.
 
 ## Consequences
 
-- The Cargo feature `dap` and the command `ocdctl dap` do not come now. The README does
-  not list them.
-- If D comes, `openocd-cli` gets no new dependency. GDB 14.1 or later with Python becomes
-  a run-time requirement of `ocdctl dap`.
-- The child issues change as below. Issues with "cut" close as "not planned" when the
-  maintainer accepts this record.
+- `openocd-cli` gets the Cargo feature `dap` and the command `ocdctl dap`. GDB with
+  GDB/MI 3 (GDB 9 or later) becomes a run-time requirement of that command.
+- The DAP framing is `Content-Length` plus `serde_json`. DAP types are written in the
+  crate for the requests that the debug adapter supports; no DAP crate fits (see option D).
+- CI tests the DAP side against a scripted DAP client, the GDB/MI parser against recorded
+  GDB output, and `gdb-multiarch` from apt for the start of GDB. Stepping, stack frames
+  and breakpoints need a board, because the dummy adapter opens no GDB port (observed).
+- The child issues keep their scope:
 
-| Issue | Under C (now) | Under D (later) | Cut |
-|---|---|---|---|
-| #75 DAP server skeleton | Cut | `ocdctl dap`: DAP framing, the proxy to `gdb -i=dap`, `launch` starts a session through `openocd::process`, writes the image to flash on request and goes to GDB as `attach`; `attach` uses a running OpenOCD instance and its GDB port, `disconnect` stops the session | All DAP request handlers in Rust |
-| #77 Run control | Cut | Nothing: GDB does it | "Threads map to targets": GDB shows the threads that the GDB server of OpenOCD gives |
-| #78 Memory, registers, disassembly | Cut | Nothing: GDB does it | The Tcl path for memory and disassembly |
-| #79 Breakpoints and source mapping | Cut | Nothing: GDB does it | Own DWARF handling |
-| #80 RTT and SWO output | Cut | RTT data and SWO data from a notification connection as DAP `output` events, with own `seq` numbers | None |
-| #81 VS Code configuration and smoke test | Docs: a `launch.json` for Cortex-Debug and for KDAB DAP, an nvim-dap example, and a board test of both on the STM32F3Discovery | The same `launch.json` with `ocdctl dap` as the debug adapter, and a board test | None |
-
-- The epic #73 stays open until #81 has its board test. Then the maintainer decides on D.
+| Issue | Under B |
+|---|---|
+| #75 DAP server skeleton | `ocdctl dap`: DAP framing, `initialize`, `launch` (start a session through `openocd::process`, write the image to flash on request, start GDB on its GDB port), `attach` (to a running OpenOCD instance), `disconnect` (stop GDB and the session); the GDB/MI process and parser |
+| #77 Run control | `continue`, `pause`, `next`, `stepIn`, `stepOut`, reset; `threads` from the GDB thread list; `stopped` events from GDB/MI async records |
+| #78 Memory, registers, disassembly | `readMemory`, `writeMemory`, `disassemble`, registers as a scope, through GDB/MI |
+| #79 Breakpoints and source mapping | `setBreakpoints`, `setFunctionBreakpoints`, `setInstructionBreakpoints`, `stackTrace`, `scopes`, `variables` through GDB/MI |
+| #80 RTT and SWO output | RTT data from the OpenOCD session as DAP `output` events |
+| #81 VS Code configuration and smoke test | a minimal VS Code extension or a `launch.json` for a generic DAP extension, an nvim-dap example, and a board test on the STM32F3Discovery |
 
 ## Sources
 
