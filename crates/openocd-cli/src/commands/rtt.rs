@@ -255,11 +255,14 @@ async fn stream(
     arguments: &StreamArgs,
 ) -> Result<(), Failure> {
     let mut client = instance.client().await?;
+    // The stop is registered before the start, so that a signal during the start cannot
+    // leave a server behind. When the start fails, the stop fails too, and the failure of
+    // the start is the one that the command reports.
+    // The same command text as `Client::rtt_server_stop` sends.
+    instance.at_close(format!("rtt server stop {}", arguments.port));
     client
         .rtt_server_start(arguments.port, arguments.channel)
         .await?;
-    // The same command text as `Client::rtt_server_stop` sends.
-    instance.at_close(format!("rtt server stop {}", arguments.port));
 
     let mut data = instance.data_stream(arguments.port).await?;
     let mut buffer = [0_u8; CHUNK_BYTES];
