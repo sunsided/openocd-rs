@@ -119,3 +119,52 @@ fn attached_instance_answers() {
         version.stdout
     );
 }
+
+/// The MCP server attached to the OpenOCD at `OPENOCD_TCL_ADDR` lists the inspect tools,
+/// runs `version` and refuses a tool of each scope that is off.
+///
+/// A refused call never reaches OpenOCD, thus the control tools are safe here.
+#[cfg(feature = "mcp")]
+#[test]
+#[ignore = "needs a running OpenOCD"]
+fn mcp_server_answers() {
+    use super::mcp::{INSPECT_TOOLS, Mcp, assert_unknown_tool, one_tool_per_scope};
+
+    let mut mcp = Mcp::start(Command::new(env!("CARGO_BIN_EXE_ocdctl")).arg("mcp"));
+    mcp.initialize();
+
+    let version = mcp.call("version", &serde_json::json!({}));
+
+    assert_eq!(mcp.tool_names(), INSPECT_TOOLS);
+    assert_eq!(version["result"]["isError"], false, "{version}");
+    assert!(
+        version["result"]["structuredContent"]["version"]
+            .as_str()
+            .unwrap()
+            .starts_with("Open On-Chip Debugger"),
+        "{version}"
+    );
+
+    for (name, arguments) in one_tool_per_scope() {
+        assert_unknown_tool(&mcp.call(name, &arguments), name);
+    }
+
+    assert_eq!(mcp.close_input(), Some(0), "{}", mcp.stderr());
+}
+
+/// An MCP server with its own session of the dummy adapter runs `version` and stops
+/// OpenOCD at the end of its input.
+#[cfg(feature = "mcp")]
+#[test]
+#[ignore = "needs the OpenOCD binary"]
+fn mcp_server_in_a_session() {
+    use super::mcp::Mcp;
+
+    let mut mcp = Mcp::start(Command::new(env!("CARGO_BIN_EXE_ocdctl")).args(["-c", DUMMY, "mcp"]));
+    mcp.initialize();
+
+    let version = mcp.call("version", &serde_json::json!({}));
+
+    assert_eq!(version["result"]["isError"], false, "{version}");
+    assert_eq!(mcp.close_input(), Some(0), "{}", mcp.stderr());
+}
