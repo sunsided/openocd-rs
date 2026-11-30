@@ -74,8 +74,10 @@ fn outputs(dap: &mut Dap, done: impl Fn(&str, &str) -> bool) -> (String, String)
     (stdout, console)
 }
 
-/// The bytes of the RTT server arrive as `output` events, also a character that is
-/// split across two reads. The end of the debug run stops RTT and the server.
+/// The bytes of the RTT server arrive as `output` events, also a character whose bytes
+/// the server writes in two parts (TCP can join them; the unit test
+/// `utf8_across_reads` covers the split itself). The end of the debug run stops RTT and
+/// the server.
 #[test]
 fn rtt_data_becomes_output() {
     let port = rtt_server(&[b"hello \xe2\x82", b"\xac\n"]);
@@ -172,7 +174,7 @@ fn rtt_needs_a_tcl_port_with_rtt() {
 }
 
 /// `launch` sets up RTT through its session. The stand-in for OpenOCD has no RTT, thus
-/// the debug console gets the reason, and the debug run continues.
+/// the debug console gets an RTT failure message, and the debug run continues.
 #[test]
 fn launch_sets_up_rtt_in_the_session() {
     let mut dap = Dap::with_fake_openocd();

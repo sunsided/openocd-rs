@@ -133,6 +133,7 @@ fn breakpoints_while_running() {
     let stop = dap.event("stopped");
 
     assert_eq!(stop["reason"], "breakpoint", "{stop}");
+    dap.wait_stderr("-exec-continue");
     let stderr = dap.stderr();
     let interrupt = stderr.find("-exec-interrupt").expect(&stderr);
     let insert = stderr.find("-break-insert").expect(&stderr);
@@ -398,6 +399,8 @@ fn capabilities_of_the_views() {
     let capabilities = dap.initialize();
 
     for capability in [
+        "supportsRestartRequest",
+        "supportsSteppingGranularity",
         "supportsFunctionBreakpoints",
         "supportsInstructionBreakpoints",
         "supportsSetVariable",

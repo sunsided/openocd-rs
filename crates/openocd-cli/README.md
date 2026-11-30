@@ -302,8 +302,8 @@ OpenOCD for each channel (`rtt server start`) and reads the TCP stream of each s
   "name": "Attach with RTT",
   "tclAddress": "127.0.0.1:6666",
   "rtt": {
-    "address": "0x20000000",
-    "size": 32768,
+    "address": "0x200000bc",
+    "size": 16,
     "channels": [{ "channel": 0 }, { "channel": 1, "category": "rtt1" }]
   }
 }
