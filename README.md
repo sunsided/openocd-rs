@@ -11,7 +11,7 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 | Crate | Purpose | State |
 |---|---|---|
 | [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Usable; released on crates.io |
-| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl`, an MCP server for AI agents with the feature `mcp`, and a debug adapter for editors with the feature `dap` | Not published yet |
+| [`openocd-cli`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd-cli) | Command line tool `ocdctl`, an MCP server for AI agents with the feature `mcp`, and a debug adapter for editors with the feature `dap` | Usable; released on crates.io |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
 
