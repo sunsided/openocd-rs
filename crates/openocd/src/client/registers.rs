@@ -234,6 +234,9 @@ mod tests {
     use super::super::testing::{all, assert_sent, block_on, none, scripted};
     use super::*;
 
+    /// The count of register lines in `fixtures/samd21/reg.txt`, the headers excluded.
+    const REAL_REGISTER_LINES: usize = 23;
+
     /// A `reg` reply built from the format strings of `handle_reg_command`.
     const REG_REPLY: &str = "0 ===== arm v7m registers\n\
                              (0) r0 (/32): 0x00000000\n\
@@ -242,6 +245,40 @@ mod tests {
                              ===== cortex-m dwt registers\n\
                              (23) d0 (/64): 0x400921fb54442d18\n\
                              (40) v0 (/128): 0x000102030405060708090a0b0c0d0e0f\n";
+
+    /// The `reg` reply of a real target is read: an Arduino MKR WiFi 1010 (SAMD21G18A,
+    /// Cortex-M0+) through a CMSIS-DAP adapter, OpenOCD 0.12.0, target halted.
+    #[test]
+    fn register_list_of_a_samd21() {
+        let reply = include_str!("fixtures/samd21/reg.txt");
+
+        let registers = parse_register_list(reply).unwrap();
+
+        assert_eq!(registers.len(), REAL_REGISTER_LINES);
+        assert_eq!(registers[0].name, "r0");
+        assert_eq!(registers[0].value.as_deref(), Some("00000015"));
+        assert!(registers.iter().all(|register| !register.dirty));
+
+        let pc = registers
+            .iter()
+            .find(|register| register.name == "pc")
+            .unwrap();
+        assert_eq!((pc.number, pc.bits), (15, 32));
+        assert_eq!(pc.value.as_deref(), Some("00002db8"));
+    }
+
+    /// A `get_reg` reply of the same target is read.
+    #[test]
+    fn register_values_of_a_samd21() {
+        let reply = include_str!("fixtures/samd21/get_reg.txt");
+
+        let values = parse_register_values(reply.trim_end()).unwrap();
+        let names: Vec<_> = values.iter().map(|value| value.name.as_str()).collect();
+
+        assert_eq!(names, ["r0", "pc", "sp", "lr", "xPSR"]);
+        assert_eq!(values[1].as_u64(), Some(0x2db8));
+        assert_eq!(values[4].as_u64(), Some(0x2100_0003));
+    }
 
     /// Each line format of the register list is read.
     #[test]

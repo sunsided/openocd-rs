@@ -1,5 +1,5 @@
 # Product names that are not code.
-doc-valid-idents = ["OpenOCD", ".."]
+doc-valid-idents = ["OpenOCD", "WiFi", ".."]
 
 # Stricter than the clippy defaults (100 / 25). Extract helpers; never raise these values to
 # silence a finding.
