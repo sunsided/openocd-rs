@@ -327,7 +327,7 @@ mod tests {
                              {name {ext flash} driver cfi base 2415919104 size 0 bus_width 2 \
                              chip_width 2 target stm32f1x.cpu extra new}";
 
-    /// The `flash list` reply of a real target is read: an Arduino MKR WiFi 1010
+    /// Reads the `flash list` reply of a real target: an Arduino MKR WiFi 1010
     /// (SAMD21G18A) through a CMSIS-DAP adapter, OpenOCD 0.12.0, after `flash probe 0`.
     #[test]
     fn flash_banks_of_a_samd21() {

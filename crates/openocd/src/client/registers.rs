@@ -246,7 +246,7 @@ mod tests {
                              (23) d0 (/64): 0x400921fb54442d18\n\
                              (40) v0 (/128): 0x000102030405060708090a0b0c0d0e0f\n";
 
-    /// The `reg` reply of a real target is read: an Arduino MKR WiFi 1010 (SAMD21G18A,
+    /// Reads the `reg` reply of a real target: an Arduino MKR WiFi 1010 (SAMD21G18A,
     /// Cortex-M0+) through a CMSIS-DAP adapter, OpenOCD 0.12.0, target halted.
     #[test]
     fn register_list_of_a_samd21() {
@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(pc.value.as_deref(), Some("00002db8"));
     }
 
-    /// A `get_reg` reply of the same target is read.
+    /// Reads a `get_reg` reply of the same target.
     #[test]
     fn register_values_of_a_samd21() {
         let reply = include_str!("fixtures/samd21/get_reg.txt");
