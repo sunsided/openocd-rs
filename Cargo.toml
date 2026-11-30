@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# The fuzz targets need nightly Rust. They are a workspace of their own in `fuzz/`.
-exclude = ["fuzz"]
+# The fuzz targets need nightly Rust. They are a workspace of their own in `fuzz/`. The
+# test firmware in `firmware/stm32f3-test/` builds for the target and is one too.
+exclude = ["fuzz", "firmware/stm32f3-test"]
 
 [workspace.package]
 version = "0.1.0"
