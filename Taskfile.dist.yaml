@@ -54,16 +54,19 @@ tasks:
   test:live:
     desc: Run the ignored live tests against a running OpenOCD (does not start one)
     summary: |
-      Run the tests that are marked `#[ignore]`. They need an OpenOCD process with an open
-      Tcl port. This task does not start OpenOCD. The dummy adapter is sufficient:
+      Run the tests that are marked `#[ignore]`. The Tcl-RPC tests need an OpenOCD process
+      with an open Tcl port. This task does not start OpenOCD. The dummy adapter is sufficient:
 
         openocd -c "adapter driver dummy" -c "tcl_port 6666" -c "gdb_port disabled" -c "telnet_port disabled"
 
       The tests connect to 127.0.0.1:6666. Set OPENOCD_TCL_ADDR to use another address:
 
         OPENOCD_TCL_ADDR=127.0.0.1:16666 task test:live
+
+      The tests of `openocd::process` start their own OpenOCD on free ports. They find the
+      binary in the environment variable OPENOCD, or as `openocd` on PATH.
     cmds:
-      - cargo test --workspace -- --ignored {{.CLI_ARGS}}
+      - cargo test --workspace --all-features -- --ignored {{.CLI_ARGS}}
 
   fmt:
     desc: Format all Rust sources

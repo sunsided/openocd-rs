@@ -10,7 +10,7 @@ OpenOCD process. They contain no SWD, JTAG or flash algorithm code.
 
 | Crate | Purpose | State |
 |---|---|---|
-| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client in progress |
+| [`openocd`](https://github.com/sunsided/openocd-rs/tree/main/crates/openocd) | Library: Tcl-RPC client, typed commands, process lifecycle | Tcl-RPC client and process lifecycle in progress |
 | `openocd-cli` | Command line tool | Planned |
 
 The terms that this project uses are defined in the [glossary](https://github.com/sunsided/openocd-rs/blob/main/GLOSSARY.md).
@@ -27,6 +27,24 @@ let version = client.execute("version").await?;
 
 Tokio users can adapt a `tokio::net::TcpStream` with `tokio_util::compat`.
 
+With the feature `process`, the crate starts OpenOCD, waits until it is ready and stops it:
+
+```rust
+use openocd::process::OpenOcd;
+
+let session = OpenOcd::builder()
+    .config("interface/stlink.cfg")
+    .config("target/stm32f3x.cfg")
+    .spawn()
+    .await?;
+
+let mut client = session.tcl().await?;
+let version = client.execute("version").await?;
+let status = session.shutdown().await?;
+```
+
+A session that is dropped kills its OpenOCD process.
+
 ## Security
 
 The Tcl-RPC port of OpenOCD has no authentication and no encryption. A client that can
@@ -35,17 +53,20 @@ connect can erase flash memory and write target memory. Keep the port on localho
 ## Tests
 
 ```sh
-cargo test --workspace
+cargo test --workspace --all-features
 ```
+
+These tests need no OpenOCD: a stand-in program in the workspace takes its place.
 
 The live tests need a real OpenOCD. The dummy adapter is sufficient:
 
 ```sh
 openocd -c "adapter driver dummy" -c "tcl_port 6666" -c "gdb_port disabled" -c "telnet_port disabled"
-cargo test --workspace -- --ignored
+cargo test --workspace --all-features -- --ignored
 ```
 
-Set `OPENOCD_TCL_ADDR` to use an address other than `127.0.0.1:6666`.
+Set `OPENOCD_TCL_ADDR` to use an address other than `127.0.0.1:6666`. The live tests of
+the process lifecycle start their own OpenOCD from `PATH`, or from the path in `OPENOCD`.
 
 ## Licence
 

@@ -19,7 +19,8 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
   command as the live job, but it does not start OpenOCD.
 - The live job starts OpenOCD with the dummy adapter. Its wait for the Tcl port has a time
   limit. The step that stops OpenOCD has `if: always()`. Keep the port in `TCL_PORT` and in
-  `OPENOCD_TCL_ADDR` equal.
+  `OPENOCD_TCL_ADDR` equal. The live tests of `openocd::process` start their own OpenOCD,
+  so the cargo command has `--all-features`.
 - `security.yml` has no task. It submits the dependency graph on pushes to `main`.
 - Local hooks in `.pre-commit-config.yaml` call Taskfile tasks. The hooks must not contain
   copies of the commands.
