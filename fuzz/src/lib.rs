@@ -52,6 +52,8 @@ impl ReplayStream {
     }
 }
 
+// A read into an empty buffer returns 0, which a caller reads as the end of the stream.
+// The targets read into buffers that are not empty.
 impl AsyncRead for ReplayStream {
     fn poll_read(
         mut self: Pin<&mut Self>,
