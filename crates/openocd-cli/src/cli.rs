@@ -95,8 +95,10 @@ pub struct Options {
     /// Time limit in seconds for the start of OpenOCD, the connection and the command
     ///
     /// The default is 10 seconds. A fraction is permitted, for example 0.5. The command
-    /// `halt` gets the time of --wait in addition. The command `flash` has a limit only when this option is given. The commands `events` and
-    /// `rtt stream` have no limit after the connection is open.
+    /// `halt` gets the time of --wait in addition. The commands `flash` and `rpc` have a
+    /// limit only when this option is given. The commands `events` and `rtt stream` have
+    /// no limit after the connection is open. After a timeout, OpenOCD can continue to run
+    /// the command.
     #[arg(long, global = true, value_name = "SECONDS", value_parser = seconds)]
     pub timeout: Option<Duration>,
 
