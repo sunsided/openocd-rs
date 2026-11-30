@@ -8,6 +8,11 @@ use openocd::{client, config, process, tcl};
 /// The text that the library puts between a start error and its log lines.
 const LOG_MARKER: &str = "; last log lines:";
 
+/// The part of a timeout text that tells what OpenOCD does after the timeout.
+///
+/// The tool stops to wait for the reply, but OpenOCD does not stop the command.
+const STILL_RUNNING: &str = "OpenOCD can continue to run it";
+
 /// The kind of a failure. Each kind has one exit code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -107,10 +112,12 @@ impl Failure {
     }
 
     /// Makes the failure for a command that did not complete in `limit`.
+    ///
+    /// The text tells that OpenOCD can continue to run the command.
     pub fn timeout(limit: Duration) -> Self {
         Self::new(
             Kind::Timeout,
-            format!("the command did not complete in {limit:?}"),
+            format!("the command did not complete in {limit:?}; {STILL_RUNNING}"),
         )
     }
 
@@ -132,6 +139,7 @@ impl From<io::Error> for Failure {
 }
 
 impl From<tcl::Error> for Failure {
+    /// A timeout also tells that OpenOCD can continue to run the command.
     fn from(source: tcl::Error) -> Self {
         let kind = match &source {
             tcl::Error::Io(_) | tcl::Error::Disconnected => Kind::Connect,
@@ -140,6 +148,10 @@ impl From<tcl::Error> for Failure {
             tcl::Error::InvalidCommand | tcl::Error::RequestTooLarge { .. } => Kind::Usage,
             _ => Kind::Other,
         };
+
+        if kind == Kind::Timeout {
+            return Self::new(kind, format!("{source}; {STILL_RUNNING}"));
+        }
 
         Self::new(kind, source.to_string())
     }

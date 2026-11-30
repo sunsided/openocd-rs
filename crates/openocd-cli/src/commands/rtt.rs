@@ -12,7 +12,7 @@ use futures_lite::AsyncReadExt;
 use openocd::client::{RttChannel, RttChannels};
 use serde::Serialize;
 
-use crate::cli::number;
+use crate::cli::{number, number_u32};
 use crate::failure::{Failure, Kind};
 use crate::instance::Instance;
 use crate::output::{Done, Output, Render, hex, table};
@@ -57,7 +57,9 @@ pub struct SetupArgs {
     pub address: u64,
 
     /// The number of bytes to search
-    #[arg(value_name = "SIZE")]
+    ///
+    /// Decimal, or hexadecimal with the prefix 0x.
+    #[arg(value_name = "SIZE", value_parser = number_u32)]
     pub size: u32,
 
     /// The text that marks the control block in the firmware

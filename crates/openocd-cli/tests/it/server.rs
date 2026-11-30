@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 /// The byte at the end of each Tcl-RPC frame.
 const TERMINATOR: u8 = 0x1a;
@@ -36,6 +37,9 @@ enum Reply {
     Failure(i32, String),
     /// The server never replies.
     Silence,
+    /// The command is successful and has this result text, but the reply comes only
+    /// after this delay.
+    Late(Duration, String),
 }
 
 /// The behaviour of a server: the reply for each command, and the notifications.
@@ -74,6 +78,13 @@ impl Script {
     pub fn failure(mut self, command: &str, code: i32, text: &str) -> Self {
         self.replies
             .push((command.to_owned(), Reply::Failure(code, text.to_owned())));
+        self
+    }
+
+    /// Adds a command that is successful with the result text `text` after `delay`.
+    pub fn late_reply(mut self, command: &str, delay: Duration, text: &str) -> Self {
+        self.replies
+            .push((command.to_owned(), Reply::Late(delay, text.to_owned())));
         self
     }
 
@@ -201,6 +212,10 @@ fn serve(
 
     let text = match (script.reply_to(&command), wrapped) {
         (Reply::Silence, _) => return park(),
+        (Reply::Late(delay, text), wrapped) => {
+            thread::sleep(delay);
+            if wrapped { format!("0 {text}") } else { text }
+        }
         (Reply::Text(text), true) => format!("0 {text}"),
         (Reply::Failure(code, text), true) => format!("{code} {text}"),
         (Reply::Text(text) | Reply::Failure(_, text), false) => text,
