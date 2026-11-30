@@ -4,9 +4,11 @@
 //! debug connection to one target: reset, halt, resume, and memory access. A test harness
 //! that uses only this trait is not tied to OpenOCD.
 //!
-//! This module has two backends:
+//! This module has three backends:
 //!
 //! - [`OpenOcdTarget`] sends the commands of the typed [`Client`](crate::client::Client).
+//! - `ProbeRsTarget` (feature `probe-rs`) controls one core through a
+//!   [probe-rs](https://probe.rs) session, without OpenOCD. Its calls block the thread.
 //! - [`MockTarget`] is a target in memory. Use it to test a harness without hardware.
 //!
 //! With the feature `process`, the module `harness` adds helpers for tests that start
@@ -54,8 +56,9 @@
 //!
 //! [`TargetControl::Error`] is an associated type. Each backend reports its own errors
 //! and loses no detail: [`OpenOcdTarget`] gives [`client::Error`](crate::client::Error),
-//! [`MockTarget`] gives [`MockError`]. One error enum for all backends would have to know
-//! each backend, or it would reduce each failure to text. The bound
+//! `ProbeRsTarget` gives `ProbeRsError`, [`MockTarget`] gives [`MockError`]. One error
+//! enum for all backends would have to know each backend, or it would reduce each
+//! failure to text. The bound
 //! `std::error::Error + Send + Sync + 'static` lets generic code box the error or print it.
 //!
 //! ## Memory is bytes
@@ -72,21 +75,26 @@
 //! ## Time limits
 //!
 //! The methods take no time limit. OpenOCD has a limit for `halt` but none for `reset`,
-//! and other backends have other sets. Thus each backend owns its limits, for example
-//! [`OpenOcdTarget::with_halt_timeout`].
+//! and probe-rs has a limit for `halt` and for the halt after a reset. Thus each backend
+//! owns its limits, for example [`OpenOcdTarget::with_halt_timeout`].
 //!
 //! ## What is not in the trait
 //!
 //! Flash, registers, breakpoints and RTT are not in the trait. Each backend type gives
-//! access to its full interface, for example [`OpenOcdTarget::client`].
+//! access to its full interface, for example [`OpenOcdTarget::client`] and
+//! `ProbeRsTarget::session`.
 
 #[cfg(feature = "process")]
 pub mod harness;
 mod mock;
 mod openocd;
+#[cfg(feature = "probe-rs")]
+mod probe_rs;
 
 use std::future::Future;
 
+#[cfg(feature = "probe-rs")]
+pub use self::probe_rs::{ProbeRsError, ProbeRsTarget};
 pub use mock::{MockError, MockState, MockTarget, Operation};
 pub use openocd::{DEFAULT_HALT_TIMEOUT, OpenOcdTarget};
 

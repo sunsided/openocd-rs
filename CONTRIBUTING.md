@@ -59,6 +59,9 @@ address. The `live tests (OpenOCD)` CI job does the same steps.
 The live tests of `openocd::process` start their own OpenOCD on free ports. They use the
 binary in the environment variable `OPENOCD`, or `openocd` on `PATH`.
 
+The tests whose names start with `hardware_` need a board. `task test:live` and the CI
+job skip them. The module docs of each such test tell how to run it.
+
 ## Property tests and fuzz targets
 
 Bytes from OpenOCD are untrusted input. Two types of tests give evidence for the code that

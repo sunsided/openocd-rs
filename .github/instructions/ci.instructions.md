@@ -25,7 +25,8 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
 - The live job starts OpenOCD with the dummy adapter. Its wait for the Tcl port has a time
   limit. The step that stops OpenOCD has `if: always()`. Keep the port in `TCL_PORT` and in
   `OPENOCD_TCL_ADDR` equal. The live tests of `openocd::process` start their own OpenOCD,
-  so the cargo command has `--all-features`.
+  so the cargo command has `--all-features`. The command skips the tests whose names start
+  with `hardware_`, because they need a board.
 - `security.yml` has no task. It submits the dependency graph on pushes to `main`.
 - `release-plz.yml` and `publish-crates-io.yml` have no task (CONTRIBUTING.md, Releases).
   `release-plz.yml` uses the token of the release GitHub App, because PRs and tags that

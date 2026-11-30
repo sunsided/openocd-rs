@@ -7,7 +7,9 @@ use futures_lite::io::{AsyncRead, AsyncWrite};
 use super::TargetControl;
 use crate::client::{Client, Endian, Error, MAX_MEMORY_ELEMENTS, ProgramOptions, ResetMode, Width};
 
-/// The time that [`OpenOcdTarget`] gives a target to halt, unless the caller sets another.
+/// The time that a backend gives a target to halt, unless the caller sets another.
+///
+/// [`OpenOcdTarget`] and, with the feature `probe-rs`, `ProbeRsTarget` use it.
 pub const DEFAULT_HALT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Target control through one command connection to an OpenOCD instance.
