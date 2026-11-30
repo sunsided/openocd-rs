@@ -1,0 +1,6 @@
+# The labels of the self-hosted runner of hardware.yml (docs/hardware-runner.md).
+self-hosted-runner:
+  labels:
+    - openocd-board
+    - samd21-cmsis-dap
+    - stm32f3-stlink

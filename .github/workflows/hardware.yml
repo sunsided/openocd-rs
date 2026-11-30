@@ -1,0 +1,159 @@
+# Tests on real boards, on a self-hosted runner. docs/hardware-runner.md tells how to set up
+# the runner. Action refs are pinned to commit SHAs. Dependabot keeps them current.
+#
+# Triggers: manual dispatch and a nightly schedule only. Never add `pull_request` or
+# `pull_request_target`. The repository is public, so each fork could then run its code on
+# the runner machine. GitHub says that self-hosted runners "should almost never be used for
+# public repositories":
+# https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners
+# Dispatch and schedule run only code from this repository, and only a user with write
+# access can dispatch.
+#
+# This workflow is not a required status check and not part of `task ci`.
+name: Hardware
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: The board profile (a runner label)
+        type: choice
+        required: true
+        options:
+          - samd21-cmsis-dap
+          - stm32f3-stlink
+  # The scheduled run does nothing until the repository variable
+  # `HARDWARE_RUNNER_ENABLED` is `true` (see the job condition).
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  board:
+    name: board (${{ matrix.board }})
+    if: github.event_name == 'workflow_dispatch' || vars.HARDWARE_RUNNER_ENABLED == 'true'
+    # A dispatch runs the board that it names. The schedule runs each board.
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.board) || '["samd21-cmsis-dap", "stm32f3-stlink"]') }}
+    # zizmor flags each self-hosted runner (auditor persona). The triggers above run no
+    # code from forks, which addresses its concern.
+    runs-on: [self-hosted, linux, openocd-board, "${{ matrix.board }}"] # zizmor: ignore[self-hosted-runner]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # Two runs never use the same board at the same time. A second run waits.
+    concurrency:
+      group: hardware-${{ matrix.board }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      BOARD: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      # One profile for each board. To add a board, add a branch here, an option to the
+      # `board` input and a label to the runner. Each board has its own Tcl port. Do not
+      # add `adapter serial` to the SAMD21 profile: OpenOCD 0.12.0 stops with "buffer
+      # overflow detected" for this CMSIS-DAP v1 adapter.
+      # TEST_BOARD is the board name in the test names: `hardware_<TEST_BOARD>_...`.
+      - name: Select the board profile
+        run: |
+          case "$BOARD" in
+            samd21-cmsis-dap)
+              # Arduino MKR WiFi 1010.
+              port=16666
+              test_board=mkrwifi1010
+              args=(-f interface/cmsis-dap.cfg -c "transport select swd" -f target/at91samdXX.cfg)
+              ;;
+            stm32f3-stlink)
+              # STM32F3 Discovery, onboard ST-LINK/V2.
+              port=16667
+              test_board=stm32f3discovery
+              args=(-f board/stm32f3discovery.cfg)
+              ;;
+            *)
+              echo "Unknown board profile: $BOARD"
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/openocd.args"
+          {
+            echo "TCL_PORT=$port"
+            echo "OPENOCD_TCL_ADDR=127.0.0.1:$port"
+            echo "TEST_BOARD=$test_board"
+          } >> "$GITHUB_ENV"
+          openocd --version
+      # The probe-rs tests open the adapter themselves. Thus they run before OpenOCD
+      # starts. The probe-rs backend opens the first adapter that it finds: connect only
+      # one board to each runner machine. If no test matches the filter, the step passes.
+      - name: Board tests without OpenOCD (probe-rs)
+        run: |
+          cargo test -p openocd --features probe-rs,probe-rs/builtin-targets --test it -- \
+            --ignored "probe_rs::hardware_${TEST_BOARD}_"
+      - name: Start OpenOCD
+        run: |
+          mapfile -t args < "$RUNNER_TEMP/openocd.args"
+          openocd "${args[@]}" -c "tcl_port $TCL_PORT" \
+            -c "gdb_port disabled" -c "telnet_port disabled" \
+            > "$RUNNER_TEMP/openocd.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/openocd.pid"
+      # The same wait as in the live job of ci.yml.
+      - name: Wait for the Tcl port
+        run: |
+          pid="$(cat "$RUNNER_TEMP/openocd.pid")"
+          for _ in $(seq 1 30); do
+            if (exec 3<> "/dev/tcp/127.0.0.1/$TCL_PORT") 2> /dev/null; then
+              echo "OpenOCD accepts connections on port $TCL_PORT"
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2> /dev/null; then
+              echo "OpenOCD stopped before the Tcl port opened"
+              break
+            fi
+            sleep 1
+          done
+          echo "OpenOCD did not open port $TCL_PORT. Log:"
+          cat "$RUNNER_TEMP/openocd.log"
+          exit 1
+      # `ocdctl` attaches to OPENOCD_TCL_ADDR and shows the adapter and the targets.
+      - name: Show the target state
+        run: cargo run -p openocd-cli --bin ocdctl -- status
+      # Only the tests of this board. The other live tests expect the dummy adapter and no
+      # target. The live job of ci.yml runs them. The probe-rs tests ran above.
+      # If no test matches the filter, the step passes.
+      - name: Board tests with OpenOCD
+        run: |
+          cargo test --workspace --all-features -- \
+            --ignored "hardware_${TEST_BOARD}_" --skip probe_rs::
+      # Wait for the exit, so that the adapter is free for the next job.
+      - name: Stop OpenOCD
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/openocd.pid" ]; then
+            pid="$(cat "$RUNNER_TEMP/openocd.pid")"
+            kill "$pid" 2> /dev/null || true
+            for _ in $(seq 1 10); do
+              kill -0 "$pid" 2> /dev/null || break
+              sleep 1
+            done
+            kill -9 "$pid" 2> /dev/null || true
+          fi
+      - name: Upload the OpenOCD log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openocd-log-${{ matrix.board }}
+          path: ${{ runner.temp }}/openocd.log
+          if-no-files-found: ignore
