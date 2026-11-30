@@ -6,6 +6,6 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
+### Highlights
 
 - The command line tool `ocdctl`.
