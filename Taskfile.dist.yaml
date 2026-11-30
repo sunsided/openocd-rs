@@ -72,6 +72,12 @@ tasks:
       The tests of `openocd::process` start their own OpenOCD on free ports. They find the
       binary in the environment variable OPENOCD, or as `openocd` on PATH.
 
+      To test another OpenOCD variant of the compatibility matrix (docs/compatibility.md),
+      install it and put it first on PATH, then start it as above:
+
+        sh scripts/openocd-variant.sh esp32 /tmp/openocd-esp32   # or: master
+        PATH=/tmp/openocd-esp32/bin:$PATH task test:live
+
       The test of `ocdctl dap` starts GDB 9 or later: gdb-multiarch, arm-none-eabi-gdb or
       gdb on PATH. It does not connect GDB to a target.
     cmds:

@@ -136,10 +136,13 @@ MSVC). A cross build from Linux to these targets needs a C cross compiler.
 
 ## Supported OpenOCD versions
 
-The tests use OpenOCD 0.12.0 from the Debian package, with the dummy adapter only. No test
-used a real target yet. Nobody checked other variants, such as upstream master and vendor
-forks, yet. The typed client
-asks the OpenOCD instance which commands it has, and does not compare version numbers.
+CI runs the live tests, with the dummy adapter only, against three OpenOCD builds:
+0.12.0 from the Ubuntu package, a pinned commit of upstream master and a pinned release of
+the Espressif fork `openocd-esp32`. The
+[compatibility matrix](https://github.com/sunsided/openocd-rs/blob/main/docs/compatibility.md)
+lists the builds and the replies that differ. No test used a real target yet. The typed
+client asks the OpenOCD instance which commands it has, and does not compare version
+numbers.
 
 ## Security
 
