@@ -1,0 +1,108 @@
+# Contributing to openocd-rs
+
+Thank you for your help. This file describes the setup of the repository. It also describes
+what a change needs before a merge.
+
+## Setup
+
+1. Install Rust with [rustup](https://rustup.rs/). `Cargo.toml` declares the edition and the
+   MSRV (`rust-version`).
+2. Install [Task](https://taskfile.dev/installation/). All commands below use Task. Run
+   `task` to list them.
+3. Optional tools: if a task needs a tool that is missing, the task tells you.
+   - [cargo-nextest](https://nexte.st/) for faster tests;
+   - [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and
+     [cargo-hack](https://github.com/taiki-e/cargo-hack);
+   - [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) for coverage;
+   - [typos](https://github.com/crate-ci/typos);
+   - [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) if you change diagrams;
+   - [uv](https://docs.astral.sh/uv/) for the workflow lints. `uvx` runs
+     [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/);
+   - [OpenOCD](https://openocd.org/) for the live tests.
+4. Install the git hooks with [prek](https://prek.j178.dev/) (`prek install`). Fast checks
+   run on commit. On push, clippy and the tests run.
+
+## Everyday commands
+
+| Command | What it does |
+|---|---|
+| `task test` | Runs the tests (with nextest, if it is installed) and the doctests |
+| `task test:live` | Runs the live tests. They need an OpenOCD process (see below) |
+| `task lint` | Runs clippy, the separator ban, the README link check, typos, the mermaid check and the workflow lints |
+| `task fmt` | Formats the code |
+| `task doc` | Builds the docs with private items. It treats warnings as errors |
+| `task features` | Checks each Cargo feature alone, then builds with the default and with all features |
+| `task ci` | Runs the CI steps. Run it before you open a PR |
+| `task coverage` | Writes the coverage report to `lcov.info` |
+| `task clean` | Removes the build output |
+
+## Live tests
+
+The live tests are marked `#[ignore]`. They talk to a real OpenOCD through its Tcl port.
+`task test:live` does not start OpenOCD. Start it first. The dummy adapter is sufficient,
+so you need no hardware:
+
+```sh
+openocd -c "adapter driver dummy" -c "tcl_port 6666" -c "gdb_port disabled" -c "telnet_port disabled"
+task test:live
+```
+
+The tests connect to `127.0.0.1:6666`. Set `OPENOCD_TCL_ADDR` to use another address. The
+`live tests (OpenOCD)` CI job does the same steps.
+
+## Code style
+
+- Every item has a doc comment. This includes private items.
+- Do not use `mod.rs`. Use `foo.rs` plus `foo/`.
+- Do not use `// ----` separator comments. Split the file into modules instead.
+- Keep functions small. Extract helpers and give them descriptive names.
+- The clippy lints in `Cargo.toml` must pass. They include `clippy::pedantic` and a
+  high-assurance set. If a lint is wrong in one place, put
+  `#[expect(lint, reason = "...")]` on that item. The reason gives the invariant that makes
+  the code safe. Never use `#[allow]`.
+- Do not use unsafe code. The workspace forbids it.
+- Do not use `as` casts. Use `From` or `TryFrom`. Do not leave overflow to the build
+  profile. Select `checked_`, `saturating_` or `wrapping_` operations.
+- Bytes from OpenOCD are untrusted input. On paths that this input can reach, do not panic
+  and do not index without a check. Return errors instead.
+- Test code may unwrap, expect, panic and index. A helper function at the top level of an
+  integration test file is not test code for clippy. Put it in a `#[cfg(test)]` module.
+- README and doc links use absolute URLs, because crates.io renders READMEs outside GitHub.
+  Mermaid diagrams are welcome.
+- Write docs and comments in [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org)
+  (STE): short sentences, active voice, no -ing forms, one idea per sentence.
+
+The review rules for each area are in
+[REVIEW.md](https://github.com/sunsided/openocd-rs/blob/main/REVIEW.md).
+
+## Branches
+
+This repository uses **GitHub Flow**:
+
+- `main` is always ready for a release.
+- Do the work on `feature/<topic>` branches. Use feature branches for bug fixes too.
+- Open a PR into `main`.
+
+Do not use other prefixes (`fix/`, `chore/`, `deps/`, ...). `task lint:branch`, the pre-push
+hook and CI check the branch name. The check also accepts `release/*`, `hotfix/*` and
+`dependabot/*` branches. Rename Copilot's `copilot/*` branches to `feature/*` before anyone
+works on them.
+
+## Commits and pull requests
+
+- Write commit subjects in the **imperative mood**, as Git itself does: "Add parser for
+  notifications", "Fix overflow in frame length". Do not write "Added ...", "Adds ..." or
+  `feat: ...`.
+- Keep the subject to 72 characters or fewer. Start it with a capital letter. Do not end it
+  with a period. Then add a blank line and a body that explains *why*. The `commit-msg` hook
+  checks the subject.
+- A PR merges with a merge commit, or as a squash. A squash uses the PR title and
+  description. Write both with care.
+- Keep PRs focused. CI must be green.
+- Do not change `version` in `Cargo.toml` in a PR that is not a release.
+
+## License
+
+If you contribute, you agree that your contributions are licensed under
+`EUPL-1.2 OR MIT OR Apache-2.0`, the same terms as the project. See the Licence section of
+the [README](https://github.com/sunsided/openocd-rs/blob/main/README.md#licence).
