@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# The fuzz targets need nightly Rust. They are a workspace of their own in `fuzz/`.
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,6 +23,10 @@ win32job = "2"
 tokio = { version = "1", default-features = false }
 tokio-util = { version = "0.7", default-features = false }
 futures-lite = { version = "2", default-features = false, features = ["std"] }
+# Property tests. `std` keeps the regex strategies and the regression files. The default
+# features `fork` and `timeout` run each test in a child process, which the tests do not need.
+# `Cargo.lock` holds 1.11, the last version for Rust 1.85. Version 1.12 needs Rust 1.88.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 missing_docs = "deny"

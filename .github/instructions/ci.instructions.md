@@ -13,10 +13,15 @@ summary: Keep task ci, ci.yml and the hooks in sync. Pin each action and use lea
 - The jobs and their tasks are: `branch name` (`lint:branch`), `rustfmt` (`fmt:check`),
   `clippy` (`lint:clippy`), `style` (`lint:separators`, `lint:readme`, `lint:typos`,
   `lint:mermaid`), `rustdoc` (`doc`), `test` (`test`), `cargo-deny` (`deny`), `MSRV`
-  (`msrv`), `feature matrix` (`features`) and `coverage` (`coverage`).
+  (`msrv`), `feature matrix` (`features`), `fuzz targets` (`fuzz:build`, `fuzz:lint`) and
+  `coverage` (`coverage`).
 - These jobs are not part of `task ci`: `coverage` (it is only useful for the upload) and
   `live tests (OpenOCD)` (it needs an OpenOCD process). `task test:live` runs the same cargo
   command as the live job, but it does not start OpenOCD.
+- The `fuzz targets` job builds and lints the package in `fuzz/` on nightly Rust, as
+  `task ci` does. Then it runs each target for 30 seconds. This smoke run is not part of
+  `task ci`. `task fuzz:smoke MAX_TIME=30` does the same. The job does not run on pushes
+  to `main`. `fuzz/` is a workspace of its own: the other jobs do not build it.
 - The live job starts OpenOCD with the dummy adapter. Its wait for the Tcl port has a time
   limit. The step that stops OpenOCD has `if: always()`. Keep the port in `TCL_PORT` and in
   `OPENOCD_TCL_ADDR` equal. The live tests of `openocd::process` start their own OpenOCD,
