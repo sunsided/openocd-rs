@@ -71,8 +71,11 @@ tasks:
 
       The tests of `openocd::process` start their own OpenOCD on free ports. They find the
       binary in the environment variable OPENOCD, or as `openocd` on PATH.
+
+      The tests whose names start with `hardware_` need a board and are skipped. Run them
+      with `cargo test` directly, as their module docs say.
     cmds:
-      - cargo test --workspace --all-features -- --ignored {{.CLI_ARGS}}
+      - cargo test --workspace --all-features -- --ignored --skip hardware_ {{.CLI_ARGS}}
 
   fmt:
     desc: Format all Rust sources

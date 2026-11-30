@@ -79,7 +79,8 @@ let status = session.shutdown().await?;
 A session that is dropped kills its OpenOCD process.
 
 For hardware tests, `openocd::control` has the trait `TargetControl` (reset, halt, resume,
-memory as bytes) with an OpenOCD backend and a mock target in memory:
+memory as bytes) with an OpenOCD backend, a probe-rs backend (feature `probe-rs`) and a mock
+target in memory:
 
 ```rust
 use std::time::Duration;
@@ -113,9 +114,16 @@ them.
 | `openocd` | `async-net` | `tcl::async_net`: TCP connections and timeouts for each executor |
 | `openocd` | `tokio` | `tcl::tokio`: TCP connections and timeouts for the tokio runtime |
 | `openocd` | `process` | `process`: starts, supervises and stops OpenOCD; enables `async-net` |
+| `openocd` | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD |
 | `openocd-cli` | none | |
 
 No feature is on by default.
+
+The feature `probe-rs` uses probe-rs 0.32 without its default features. probe-rs then knows
+only generic cores such as `Cortex-M4`. For the chip list (`STM32F303VCTx` and others), add
+your own dependency `probe-rs = { version = "0.32", features = ["builtin-targets"] }`. Cargo
+enables the feature for this crate too. The other probe-rs features, for example
+`cmsisdap_v1` (CMSIS-DAP v1 adapters), work the same way.
 
 ## Supported OpenOCD versions
 

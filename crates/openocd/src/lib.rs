@@ -1,11 +1,12 @@
 //! Control plane for [OpenOCD](https://openocd.org/).
 //!
 //! This crate talks to a separate OpenOCD process. It contains no SWD, JTAG or flash
-//! algorithm code.
+//! algorithm code. The optional backend `control::ProbeRsTarget` uses probe-rs instead
+//! of OpenOCD.
 //!
 //! - [`tcl`]: client for the Tcl-RPC interface of OpenOCD.
 //! - [`client`]: typed commands on top of the Tcl-RPC client.
-//! - [`control`]: target control for hardware tests, with OpenOCD as one backend.
+//! - [`control`]: target control for hardware tests, with OpenOCD and probe-rs as backends.
 //! - [`config`]: catalogue of the config scripts that OpenOCD can find.
 //! - `process` (feature `process`): start, supervision and stop of an OpenOCD process.
 //!
@@ -16,6 +17,7 @@
 //! | `async-net` | The module `tcl::async_net`: TCP connections and timeouts for each executor. |
 //! | `tokio` | The module `tcl::tokio`: TCP connections and timeouts for the tokio runtime. |
 //! | `process` | The module `process`: starts and stops OpenOCD. Enables `async-net`. |
+//! | `probe-rs` | `control::ProbeRsTarget`: target control through probe-rs, without OpenOCD. See its docs for chip names. |
 //!
 //! No feature is on by default. Without features, the crate opens no connections and
 //! needs no runtime: the caller supplies the stream.
