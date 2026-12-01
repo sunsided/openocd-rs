@@ -6,6 +6,21 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/sunsided/openocd-rs/compare/openocd-v0.3.0...openocd-v0.4.0) - 2026-12-01
+
+### Changed
+
+- Document the OpenSDA firmware update of old FRDM boards on Linux
+- Skip probe-rs on the STLINK-V3 profile and check the adapter serial
+- Put the SWO commands in a code block and link the compatibility matrix
+- Check SWO on the STM32F3 Discovery through an STLINK-V3
+- Describe the tested hardware and its findings in the README
+- Wait for the verdict of the hardware example on RTT
+- Decode ITM packets and set up SWO through the TPIU of OpenOCD
+- Test the STM32F3 Discovery through an OpenOCD of each test
+- Test split_first with text outside ASCII and sharpen the errorCode docs
+- Read $errorCode for typed errors on newer OpenOCD
+
 ## [0.3.0](https://github.com/sunsided/openocd-rs/compare/openocd-v0.2.1...openocd-v0.3.0) - 2026-11-30
 
 ### Highlights
