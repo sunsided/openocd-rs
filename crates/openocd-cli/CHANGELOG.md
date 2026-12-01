@@ -6,6 +6,15 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/sunsided/openocd-rs/compare/openocd-cli-v0.2.0...openocd-cli-v0.2.1) - 2026-12-01
+
+### Changed
+
+- Record SWO output of ocdctl dap on real hardware
+- Clarify the SWO port default and wait for the whole GDB log in a DAP test
+- Show ITM stimulus port output over SWO in ocdctl dap
+- Read $errorCode for typed errors on newer OpenOCD
+
 ## [0.2.0](https://github.com/sunsided/openocd-rs/compare/openocd-cli-v0.1.1...openocd-cli-v0.2.0) - 2026-11-30
 
 ### Highlights
