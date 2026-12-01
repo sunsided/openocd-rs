@@ -148,6 +148,54 @@ STM32F3Discovery through its ST-LINK/V2. The Espressif fork was used by hand wit
 Nano ESP32 (ESP32-S3) through its built-in USB-JTAG. The typed client asks the OpenOCD
 instance which commands it has, and does not compare version numbers.
 
+## Tested hardware
+
+These setups were used by hand with `ocdctl` and the library. The board tests and the
+hardware workflow use the STM32F3Discovery setups; see the
+[hardware runner guide](https://github.com/sunsided/openocd-rs/blob/main/docs/hardware-runner.md).
+
+| Target | Adapter | OpenOCD | Configuration |
+|---|---|---|---|
+| Arduino MKR WiFi 1010 (SAMD21G18A, Cortex-M0+) | DAPLink clone, CMSIS-DAP v1 (USB `c251:f001`) | 0.12.0 | `-f interface/cmsis-dap.cfg -c "transport select swd" -f target/at91samdXX.cfg` |
+| STM32F3Discovery (STM32F303VC, Cortex-M4) | onboard ST-LINK/V2 (`0483:3748`) | 0.12.0 | `-f board/stm32f3discovery.cfg` |
+| STM32F3Discovery | external STLINK-V3SET (`0483:374f`) | 0.12.0 | `-f interface/stlink.cfg -f target/stm32f3x.cfg` |
+| Arduino Nano ESP32 (ESP32-S3, Xtensa) | built-in USB-JTAG (`303a:1001`) | Espressif fork `v0.12.0-esp32-20260831` | `-f board/esp32s3-builtin.cfg` |
+
+What worked on real targets: status, target state, halt and resume, registers, memory,
+flash banks, `program` with verify, notifications, RTT, SWO (STLINK-V3SET only), and
+`ocdctl dap` with source breakpoints, variables and RTT output.
+
+Notes from these tests:
+
+- **CMSIS-DAP v1 and `adapter serial`:** OpenOCD 0.12.0 stops with
+  `*** buffer overflow detected ***` when it gets `adapter serial` for the DAPLink clone
+  above. Without the command it works. `ocdctl tui` passes the serial number only when two
+  equal adapters are connected.
+- **SWO on the STM32F3Discovery:**
+  - The SWO pin is PB3 (`JTDO-TRACESWO`, alternate function 0).
+  - The firmware must turn on the clock of GPIO port B (`RCC_AHBENR` bit 18, `IOPBEN`).
+    Without it, PB3 sends nothing, and the registers of port B do not read back.
+  - The onboard ST-LINK/V2 gets no SWO: solder bridge SB10, which connects PB3 to it, is
+    open on the board.
+  - An external STLINK-V3SET works through its CN6 header: SWO to PB3, SWDIO to PA13,
+    SWCLK to PA14, NRST, GND and T_VCC to 3V. Keep the CN4 jumpers of the Discovery
+    closed, and do not run a second OpenOCD on the onboard ST-LINK at the same time,
+    because both adapters share the SWD lines.
+  - OpenOCD 0.12.0 sets it up with `stm32f3x.tpiu configure -protocol uart -output -
+    -traceclk 8000000 -pin-freq 2000000`, `stm32f3x.tpiu enable` and `itm port 0 on`.
+  - When no SWO byte arrives although the registers are right, check the cable: a broken
+    SWO wire gave the same symptom.
+- **Nano ESP32:** the Arduino firmware uses the USB port for its own serial device
+  (`2341:056b`), so the USB-JTAG is not available while it runs. In ROM boot mode (connect
+  GND and B1, press reset once, then remove the connection) the chip shows up as
+  `303a:1001`, and OpenOCD can attach without a write to flash. The second core then fails
+  its examination, because the ROM holds it in reset.
+- **Notifications through `hla`:** a reset gives `target_reset` followed by the resume
+  events; there are no `reset-start` and `reset-end` events.
+- **Newer OpenOCD:** master and the Espressif fork return Tcl code 1 for failed commands
+  and keep OpenOCD's own code in `errorCode`; the client reads both. See the compatibility
+  matrix.
+
 ## Security
 
 The Tcl-RPC port of OpenOCD has no authentication and no encryption. Each program that can
