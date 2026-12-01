@@ -181,8 +181,14 @@ Notes from these tests:
     SWCLK to PA14, NRST, GND and T_VCC to 3V. Keep the CN4 jumpers of the Discovery
     closed, and do not run a second OpenOCD on the onboard ST-LINK at the same time,
     because both adapters share the SWD lines.
-  - OpenOCD 0.12.0 sets it up with `stm32f3x.tpiu configure -protocol uart -output -
-    -traceclk 8000000 -pin-freq 2000000`, `stm32f3x.tpiu enable` and `itm port 0 on`.
+  - OpenOCD 0.12.0 sets it up with these commands:
+
+    ```tcl
+    stm32f3x.tpiu configure -protocol uart -output - -traceclk 8000000 -pin-freq 2000000
+    stm32f3x.tpiu enable
+    itm port 0 on
+    ```
+
   - When no SWO byte arrives although the registers are right, check the cable: a broken
     SWO wire gave the same symptom.
 - **Nano ESP32:** the Arduino firmware uses the USB port for its own serial device
@@ -193,8 +199,8 @@ Notes from these tests:
 - **Notifications through `hla`:** a reset gives `target_reset` followed by the resume
   events; there are no `reset-start` and `reset-end` events.
 - **Newer OpenOCD:** master and the Espressif fork return Tcl code 1 for failed commands
-  and keep OpenOCD's own code in `errorCode`; the client reads both. See the compatibility
-  matrix.
+  and keep OpenOCD's own code in `errorCode`; the client reads both. See the
+  [compatibility matrix](https://github.com/sunsided/openocd-rs/blob/main/docs/compatibility.md).
 
 ## Security
 
