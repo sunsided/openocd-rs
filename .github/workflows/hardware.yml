@@ -22,6 +22,7 @@ on:
         options:
           - samd21-cmsis-dap
           - stm32f3-stlink
+          - stm32f3-stlinkv3
   # The scheduled run does nothing until the repository variable
   # `HARDWARE_RUNNER_ENABLED` is `true` (see the job condition).
   schedule:
@@ -42,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.board) || '["samd21-cmsis-dap", "stm32f3-stlink"]') }}
+        board: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.board) || '["samd21-cmsis-dap", "stm32f3-stlink", "stm32f3-stlinkv3"]') }}
     # zizmor flags each self-hosted runner (auditor persona). The triggers above run no
     # code from forks, which addresses its concern.
     runs-on: [self-hosted, linux, openocd-board, "${{ matrix.board }}"] # zizmor: ignore[self-hosted-runner]
@@ -72,6 +73,7 @@ jobs:
       # add `adapter serial` to the SAMD21 profile: OpenOCD 0.12.0 stops with "buffer
       # overflow detected" for this CMSIS-DAP v1 adapter.
       # TEST_BOARD is the board name in the test names: `hardware_<TEST_BOARD>_...`.
+      # STM32F3_ADAPTER selects the adapter of the `board` tests (tests/it/board.rs).
       - name: Select the board profile
         run: |
           case "$BOARD" in
@@ -86,6 +88,17 @@ jobs:
               port=16667
               test_board=stm32f3discovery
               args=(-f board/stm32f3discovery.cfg)
+              adapter=onboard
+              ;;
+            stm32f3-stlinkv3)
+              # STM32F3 Discovery, external STLINK-V3 on the SWD header with SWO on PB3.
+              # The USB IDs keep OpenOCD away from the onboard ST-LINK/V2.
+              port=16668
+              test_board=stm32f3discovery
+              args=(-f interface/stlink.cfg
+                -c "hla_vid_pid 0x0483 0x374e 0x0483 0x374f 0x0483 0x3753 0x0483 0x3754"
+                -f target/stm32f3x.cfg)
+              adapter=stlink-v3
               ;;
             *)
               echo "Unknown board profile: $BOARD"
@@ -97,6 +110,7 @@ jobs:
             echo "TCL_PORT=$port"
             echo "OPENOCD_TCL_ADDR=127.0.0.1:$port"
             echo "TEST_BOARD=$test_board"
+            echo "STM32F3_ADAPTER=${adapter:-onboard}"
           } >> "$GITHUB_ENV"
           openocd --version
       # The probe-rs tests open the adapter themselves. Thus they run before OpenOCD

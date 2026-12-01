@@ -17,6 +17,20 @@ Each profile is a runner label and an option of the `board` input of the workflo
 |---|---|---|---|---|
 | `samd21-cmsis-dap` | Arduino MKR WiFi 1010 (SAMD21) | CMSIS-DAP v1 | `-f interface/cmsis-dap.cfg -c "transport select swd" -f target/at91samdXX.cfg` | 16666 |
 | `stm32f3-stlink` | STM32F3 Discovery | onboard ST-LINK/V2 (USB `0483:3748`) | `-f board/stm32f3discovery.cfg` | 16667 |
+| `stm32f3-stlinkv3` | STM32F3 Discovery | external STLINK-V3 (USB `0483:374f`) with SWO | `-f interface/stlink.cfg -c "hla_vid_pid <STLINK-V3 IDs>" -f target/stm32f3x.cfg` | 16668 |
+
+The two STM32F3 profiles use the same board. The onboard ST-LINK/V2 has no SWO: the
+solder bridge SB10 that connects PB3 to its SWO input is open (user manual UM1570). The
+`stm32f3-stlinkv3` profile uses an STLINK-V3SET on the SWD header of the board instead:
+from its connector CN6, SWO to PB3, NRST to NRST, SWDIO to PA13, SWCLK to PA14, GND to
+GND and T_VCC to 3V. The CN4 jumpers of the Discovery stay closed. The onboard ST-LINK/V2
+can stay on USB, but no OpenOCD may use it while the STLINK-V3 is in use: both drive the
+same SWD lines. The profile accepts only the USB IDs of the STLINK-V3 family. Register a
+runner for one of the two profiles of a board, not for both.
+
+The `board` tests read the adapter from the environment variable `STM32F3_ADAPTER`
+(`onboard` or `stlink-v3`, see `crates/openocd/tests/it/board.rs`). The job sets it from
+the profile. With `stlink-v3`, the SWO test checks the lines of the firmware.
 
 Do not add `adapter serial` to the SAMD21 profile. For this CMSIS-DAP v1 adapter,
 OpenOCD 0.12.0 stops with "buffer overflow detected".

@@ -12,8 +12,9 @@
 //! The commands and their texts are from the OpenOCD manual of 0.12.0 (section "ARM
 //! Hardware Tracing", `doc/openocd.texi`) and from `src/target/arm_tpiu_swo.c` and
 //! `src/target/armv7m_trace.c` at the tag `v0.12.0`. Observed on OpenOCD 0.12.0 with
-//! the ST-LINK/V2 of an STM32F3 Discovery: each command of this module gives an empty
-//! reply.
+//! the ST-LINK/V2 of an STM32F3 Discovery and with an STLINK-V3SET: each command of this
+//! module gives an empty reply. With the STLINK-V3SET wired to PB3, the trace data of
+//! the test firmware arrives at 2 MHz (`board::hardware_stm32f3discovery_swo`).
 
 use std::num::NonZeroU32;
 
