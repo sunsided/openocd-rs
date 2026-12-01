@@ -159,11 +159,17 @@ hardware workflow use the STM32F3Discovery setups; see the
 | Arduino MKR WiFi 1010 (SAMD21G18A, Cortex-M0+) | DAPLink clone, CMSIS-DAP v1 (USB `c251:f001`) | 0.12.0 | `-f interface/cmsis-dap.cfg -c "transport select swd" -f target/at91samdXX.cfg` |
 | STM32F3Discovery (STM32F303VC, Cortex-M4) | onboard ST-LINK/V2 (`0483:3748`) | 0.12.0 | `-f board/stm32f3discovery.cfg` |
 | STM32F3Discovery | external STLINK-V3SET (`0483:374f`) | 0.12.0 | `-f interface/stlink.cfg -f target/stm32f3x.cfg` |
+| NXP FRDM-KL26Z (Kinetis KL26, Cortex-M0+) | OpenSDA with SEGGER J-Link firmware (`1366:0101`) | 0.12.0 | `-f interface/jlink.cfg -c "transport select swd" -f target/klx.cfg` |
+| NXP FRDM-KL25Z (Kinetis KL25, Cortex-M0+) | OpenSDA with SEGGER J-Link firmware (`1366:1015`) | 0.12.0 | `-f interface/jlink.cfg -c "transport select swd" -f target/kl25.cfg` |
 | Arduino Nano ESP32 (ESP32-S3, Xtensa) | built-in USB-JTAG (`303a:1001`) | Espressif fork `v0.12.0-esp32-20260831` | `-f board/esp32s3-builtin.cfg` |
 
 What worked on real targets: status, target state, halt and resume, registers, memory,
 flash banks, `program` with verify, notifications, RTT, SWO (STLINK-V3SET only), and
 `ocdctl dap` with source breakpoints, variables and RTT output.
+
+An old FRDM board with PEmicro firmware on its OpenSDA interface can get J-Link firmware; the
+[OpenSDA firmware guide](https://github.com/sunsided/openocd-rs/blob/main/docs/opensda-firmware-update.md)
+describes the update on Linux.
 
 Notes from these tests:
 
