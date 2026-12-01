@@ -13,6 +13,9 @@
 //! The firmware runs on the reset clock: the internal 8 MHz RC oscillator. Thus HCLK and
 //! the trace clock (`TRACECLKIN`) are 8 MHz.
 //!
+//! The firmware turns on the clock of GPIO port B: PB3 sends SWO only with it. It does not
+//! change PB3, which is `TRACESWO` after a reset.
+//!
 //! The firmware does not set up the ITM. The debugger does that (in OpenOCD: `itm port 0
 //! on` and `<tpiu> enable`). Without that setup, the ITM output is dropped. The firmware
 //! waits at most [`FIFO_SPINS`] polls for the FIFO of the stimulus port, and then drops
@@ -38,8 +41,10 @@ use cortex_m_rt::entry;
 use panic_halt as _;
 use rtt_target::{ChannelMode, rprintln, rtt_init_print};
 
-/// The value of [`State::magic`] while the firmware runs: `F3 7E 57 01` as a number.
-pub const MAGIC: u32 = 0xF37E_5701;
+/// The value of [`State::magic`] while the firmware runs: `F3 7E 57 02` as a number. The
+/// last byte counts the versions of the firmware: version 2 turns on the clock of port B
+/// for SWO. The tests write the firmware again when the board runs another version.
+pub const MAGIC: u32 = 0xF37E_5702;
 
 /// The core clock after a reset: the internal RC oscillator, 8 MHz.
 const HCLK: u32 = 8_000_000;
@@ -55,6 +60,13 @@ const RCC_AHBENR: *mut u32 = ptr::with_exposed_provenance_mut(0x4002_1014);
 
 /// The bit `IOPEEN` of `RCC_AHBENR`: the clock of GPIO port E.
 const IOPEEN: u32 = 1 << 21;
+
+/// The bit `IOPBEN` of `RCC_AHBENR`: the clock of GPIO port B.
+///
+/// PB3 is the SWO pin (`TRACESWO`, alternate function 0, its mode after a reset). Without
+/// the clock of port B, PB3 sends no SWO data, and each register of port B reads as one
+/// stale value. Observed on an STM32F3 Discovery.
+const IOPBEN: u32 = 1 << 18;
 
 /// `GPIOE_MODER`: the mode of each pin of port E (RM0316, section 11.4.1).
 const GPIOE_MODER: *mut u32 = ptr::with_exposed_provenance_mut(0x4800_1000);
@@ -145,13 +157,13 @@ impl fmt::Write for ItmPort<'_> {
     }
 }
 
-/// Turns on the clock of port E and makes PE8 to PE15 outputs.
-fn init_leds() {
+/// Turns on the clocks of ports B (for SWO on PB3) and E, and makes PE8 to PE15 outputs.
+fn init_gpio() {
     // SAFETY: RCC_AHBENR is a valid register of the STM32F303. This firmware has one
     // thread and no interrupts, so nothing else writes it.
     let enabled = unsafe { ptr::read_volatile(RCC_AHBENR) };
     // SAFETY: as above.
-    unsafe { ptr::write_volatile(RCC_AHBENR, enabled | IOPEEN) };
+    unsafe { ptr::write_volatile(RCC_AHBENR, enabled | IOPBEN | IOPEEN) };
 
     // SAFETY: GPIOE_MODER is valid once the clock of port E runs. Only this firmware
     // writes it.
@@ -189,7 +201,7 @@ fn main() -> ! {
     let mut delay = Delay::new(core.SYST, HCLK);
     let mut itm = ItmPort { itm: &mut core.ITM };
 
-    init_leds();
+    init_gpio();
 
     rprintln!("f3-test: start");
     // The ITM output drops text and never fails.

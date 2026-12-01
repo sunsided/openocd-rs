@@ -4,3 +4,4 @@ self-hosted-runner:
     - openocd-board
     - samd21-cmsis-dap
     - stm32f3-stlink
+    - stm32f3-stlinkv3

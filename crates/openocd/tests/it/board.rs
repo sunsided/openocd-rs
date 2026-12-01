@@ -1,9 +1,8 @@
 //! Tests on an STM32F3 Discovery board through an OpenOCD that each test starts itself
 //! (feature `process`).
 //!
-//! The tests need the board on its `USB ST-LINK` port, OpenOCD with
-//! `board/stm32f3discovery.cfg`, and the test firmware of `firmware/stm32f3-test/`. Build
-//! the firmware first (`task firmware:build`). The tests take the ELF file from the
+//! The tests need the board, OpenOCD, and the test firmware of `firmware/stm32f3-test/`.
+//! Build the firmware first (`task firmware:build`). The tests take the ELF file from the
 //! environment variable `STM32F3_TEST_FIRMWARE`, or from the build directory of the
 //! firmware. A test writes the firmware to flash when the board does not run it.
 //!
@@ -17,6 +16,21 @@
 //! ```
 //!
 //! The names start with `hardware_`, and the live job of the CI skips such tests.
+//!
+//! # Adapter
+//!
+//! The environment variable `STM32F3_ADAPTER` selects the debug adapter:
+//!
+//! - unset or `onboard`: the ST-LINK/V2 of the board on its `USB ST-LINK` port, with
+//!   `board/stm32f3discovery.cfg`. Its SWO input is not connected to PB3 unless the
+//!   solder bridge SB10 is closed (user manual UM1570). Set `STM32F3_SWO_WIRED=1` for a
+//!   board with SB10 closed.
+//! - `stlink-v3`: an external STLINK-V3 on the SWD header of the board, with SWO on PB3,
+//!   with `interface/stlink.cfg` and `target/stm32f3x.cfg`. The tests accept only the USB
+//!   IDs of the STLINK-V3 family, so the onboard ST-LINK/V2 can stay connected; it must
+//!   not be in use, because both share the SWD lines. `STM32F3_ADAPTER_SERIAL` selects one
+//!   adapter by its serial number (`adapter serial`). The SWO test checks
+//!   the received lines with this adapter.
 
 use std::env;
 use std::io::{ErrorKind, Read};
@@ -37,8 +51,15 @@ use openocd::itm::ItmDecoder;
 use openocd::process::{Builder, OpenOcd, Session};
 use openocd::tcl::{Notification, Notifications};
 
-/// The config script of the board.
+/// The config script of the board with its onboard ST-LINK/V2.
 const BOARD: &str = "board/stm32f3discovery.cfg";
+
+/// The interface and target scripts for an external ST-LINK.
+const STLINK: [&str; 2] = ["interface/stlink.cfg", "target/stm32f3x.cfg"];
+
+/// Restricts `interface/stlink.cfg` to the USB IDs of the STLINK-V3 family, so that
+/// OpenOCD does not open the onboard ST-LINK/V2 (`0483:3748`) of the board.
+const STLINK_V3_IDS: &str = "hla_vid_pid 0x0483 0x374e 0x0483 0x374f 0x0483 0x3753 0x0483 0x3754";
 
 /// The name of the target in the config script.
 const TARGET: &str = "stm32f3x.cpu";
@@ -58,8 +79,9 @@ const SRAM_END: u64 = SRAM + 40 * 1024;
 /// `STATE` of the test firmware: magic, loop counter, value, LED (see `memory.x`).
 const STATE: u64 = 0x2000_0000;
 
-/// The value of `STATE.magic` while the test firmware runs.
-const MAGIC: u64 = 0xF37E_5701;
+/// The value of `STATE.magic` while the test firmware runs. It changes with each change of
+/// the firmware that the tests need, so that an old firmware is written again.
+const MAGIC: u64 = 0xF37E_5702;
 
 /// 256 bytes of SRAM that the test firmware never uses.
 const SCRATCH: u64 = 0x2000_0100;
@@ -105,9 +127,47 @@ fn firmware() -> String {
     path.to_str().unwrap().replace('\\', "/")
 }
 
-/// Returns a builder for OpenOCD with the board config on free ports.
+/// Reports if `STM32F3_ADAPTER` selects an external STLINK-V3.
+///
+/// # Panics
+///
+/// If the variable has another value than `onboard` and `stlink-v3`.
+fn external_adapter() -> bool {
+    match env::var("STM32F3_ADAPTER").as_deref() {
+        Err(_) | Ok("onboard") => false,
+        Ok("stlink-v3") => true,
+        Ok(other) => panic!("STM32F3_ADAPTER={other:?}: use onboard or stlink-v3"),
+    }
+}
+
+/// Returns a builder for OpenOCD with the adapter of `STM32F3_ADAPTER` on free ports.
 fn board() -> Builder {
-    OpenOcd::builder().config(BOARD).ready_timeout(PATIENCE)
+    let builder = OpenOcd::builder().ready_timeout(PATIENCE);
+
+    if !external_adapter() {
+        return builder.config(BOARD);
+    }
+
+    let builder = builder.config(STLINK[0]).command(STLINK_V3_IDS);
+    let builder = match env::var("STM32F3_ADAPTER_SERIAL") {
+        Ok(serial) => {
+            // The serial number goes into a Tcl command: only letters and digits pass.
+            assert!(
+                !serial.is_empty() && serial.chars().all(|c| c.is_ascii_alphanumeric()),
+                "STM32F3_ADAPTER_SERIAL must have only letters and digits: {serial:?}"
+            );
+            builder.command(format!("adapter serial {serial}"))
+        }
+        Err(_) => builder,
+    };
+
+    builder.config(STLINK[1])
+}
+
+/// Reports if the SWO pin PB3 reaches the adapter: an external STLINK-V3, or
+/// `STM32F3_SWO_WIRED` for the onboard ST-LINK with SB10 closed.
+fn swo_wired() -> bool {
+    external_adapter() || env::var_os("STM32F3_SWO_WIRED").is_some()
 }
 
 /// Returns a free TCP port of localhost.
@@ -507,6 +567,7 @@ const TPIU: &str = "stm32f3x.tpiu";
 const TRACE_CLOCK: NonZeroU32 = NonZeroU32::new(8_000_000).unwrap();
 
 /// The SWO rate: 2 MHz, the highest rate of the ST-LINK/V2, a quarter of the trace clock.
+/// The STLINK-V3 takes it too.
 const SWO_RATE: NonZeroU32 = NonZeroU32::new(2_000_000).unwrap();
 
 /// Collects the trace data of `notifications` for `time`.
@@ -534,10 +595,9 @@ async fn collect_trace(
 /// SWO setup through the TPIU of OpenOCD: the commands succeed, and the TPIU and the ITM
 /// registers of the target have the values for SWO in UART mode at 2 MHz.
 ///
-/// The text of the firmware arrives only when the SWO pin PB3 reaches the ST-LINK. On the
-/// STM32F3 Discovery, that needs the solder bridge SB10 (user manual UM1570). It was open
-/// on the tested board: no trace byte came. Set `STM32F3_SWO_WIRED=1` for a board with
-/// SB10 closed, and the test also checks the lines that arrive.
+/// When PB3 reaches the adapter (see [`swo_wired`]), the lines of the firmware arrive as
+/// trace notifications, and the test decodes them with [`ItmDecoder`] and checks them.
+/// On the onboard ST-LINK of the tested board, SB10 is open and no trace byte comes.
 #[test]
 #[ignore = "needs an STM32F3 Discovery board"]
 fn hardware_stm32f3discovery_swo() {
@@ -577,13 +637,17 @@ fn hardware_stm32f3discovery_swo() {
         let text = String::from_utf8_lossy(&text);
         eprintln!("SWO: {} bytes, text {text:?}", data.len());
 
-        if env::var_os("STM32F3_SWO_WIRED").is_some() {
+        if swo_wired() {
             let lines = loop_lines(&text);
             assert!(lines.len() >= 3, "too few SWO lines: {text:?}");
             assert!(
                 lines.iter().all(|(loops, value)| *value == loops * loops),
                 "{lines:?}"
             );
+            for pair in lines.windows(2) {
+                assert_eq!(pair[1].0, pair[0].0 + 1, "a line is missing: {lines:?}");
+            }
+            assert_eq!(decoder.overflows(), 0, "the ITM lost packets");
         }
     });
 }
