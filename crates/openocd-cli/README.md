@@ -354,9 +354,12 @@ for example `stm32f3x.tpiu` of `target/stm32f3x.cfg`, and a Cortex-M3, M4 or M7.
 
 A failure of SWO does not fail `launch` or `attach`; the debug console shows the reason.
 The end of the debug run sends `<tpiu> disable`, also to an OpenOCD that `attach` found.
-SWO needs a wire from the SWO pin to the adapter. On the STM32F3 Discovery, the solder
-bridge SB10 connects PB3 to the ST-LINK; on the board that was tested it was open, and no
-trace data arrived. The data path was tested with a stand-in for OpenOCD.
+SWO needs a wire from the SWO pin to the adapter, and the firmware must turn on the clock
+of the GPIO port of that pin (port B for PB3 on an STM32F3). On the STM32F3 Discovery, the
+solder bridge SB10 connects PB3 to the onboard ST-LINK; it was open on the tested board.
+Observed with an STLINK-V3SET on the SWD header of that board, OpenOCD 0.12.0 and `attach`:
+the lines of the firmware arrive as `stdout` events, one line each 500 ms, as the firmware
+writes them.
 
 ### Requests
 
