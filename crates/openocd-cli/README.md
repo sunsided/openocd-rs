@@ -277,10 +277,11 @@ The arguments of `attach` connect to an OpenOCD that runs already:
 |---|---|---|
 | `gdbAddress` | string | Optional, default `127.0.0.1:3333`. The address of the GDB port, as `host:port` |
 | `program` | string | Optional. The ELF file. GDB reads its symbols |
-| `tclAddress` | string | Optional. The address of the Tcl port of the OpenOCD instance, as `host:port`. `rtt` needs it |
+| `tclAddress` | string | Optional. The address of the Tcl port of the OpenOCD instance, as `host:port`. `rtt` and `swo` need it |
 | `rtt` | object | Optional. RTT output, see [RTT output](#rtt-output). Needs `tclAddress` |
+| `swo` | object | Optional. SWO output, see [SWO output](#swo-output). Needs `tclAddress` |
 
-`launch` also takes `rtt`. The debug adapter ignores the other fields, for example `type`,
+`launch` also takes `rtt` and `swo`. The debug adapter ignores the other fields, for example `type`,
 `request` and `name`.
 
 ### RTT output
@@ -323,8 +324,39 @@ stop` and `rtt server stop` for each server, also to an OpenOCD that `attach` fo
 Without `port`, the debug adapter selects a free port of this computer. That works when
 OpenOCD runs on this computer. For an OpenOCD on another computer, give `port`.
 
-SWO is not supported. OpenOCD 0.12.0 gives the TPIU data of `$tpiu_name` without a decode
-of the ITM packets, and that decode needs the trace clock of the target.
+### SWO output
+
+With `swo`, the debug adapter sends the writes of the firmware to ITM stimulus ports to
+the DAP client as `output` events. It opens a notification connection with trace data
+(`tcl_notifications on; tcl_trace on`), sets up the TPIU of OpenOCD for SWO in UART mode
+(`<tpiu> disable`, `<tpiu> configure -protocol uart -output - -traceclk <HZ> [-pin-freq
+<HZ>]`, `<tpiu> enable`), turns on the ports (`itm port <N> on`) and decodes the ITM
+packets of the trace notifications. The target needs a TPIU object in its config script,
+for example `stm32f3x.tpiu` of `target/stm32f3x.cfg`, and a Cortex-M3, M4 or M7.
+
+| Field of `swo` | Type | Meaning |
+|---|---|---|
+| `traceClock` | number | The trace clock (`TRACECLKIN`) in Hz: usually the core clock of the running firmware. A wrong value gives no data or wrong data |
+| `pinFrequency` | number | Optional. The data rate of the SWO pin in Hz. The default is the highest rate of the adapter. An ST-LINK/V2 takes at most 2 MHz, and `traceClock` divided by it must be close to a whole number |
+| `tpiu` | string | Optional. The TPIU object of OpenOCD. The default is the only one that `tpiu names` lists |
+| `ports` | array | Optional, default port 0 as `stdout`. Each element has `port` (0 to 31) and `category` (optional, default `stdout`: the category of the `output` events) |
+
+```json
+{
+  "type": "ocdctl",
+  "request": "launch",
+  "name": "STM32F3Discovery with SWO",
+  "openocdArgs": ["-f", "board/stm32f3discovery.cfg"],
+  "program": "${workspaceFolder}/target/thumbv7em-none-eabihf/debug/firmware",
+  "swo": { "traceClock": 8000000, "pinFrequency": 2000000 }
+}
+```
+
+A failure of SWO does not fail `launch` or `attach`; the debug console shows the reason.
+The end of the debug run sends `<tpiu> disable`, also to an OpenOCD that `attach` found.
+SWO needs a wire from the SWO pin to the adapter. On the STM32F3 Discovery, the solder
+bridge SB10 connects PB3 to the ST-LINK; on the board that was tested it was open, and no
+trace data arrived. The data path was tested with a stand-in for OpenOCD.
 
 ### Requests
 

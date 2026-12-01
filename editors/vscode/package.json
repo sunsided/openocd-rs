@@ -124,6 +124,52 @@
                     }
                   }
                 }
+              },
+              "swo": {
+                "type": "object",
+                "description": "Show the writes to ITM stimulus ports as output, through SWO. The debug adapter sets up the TPIU of OpenOCD and decodes the ITM packets.",
+                "required": [
+                  "traceClock"
+                ],
+                "properties": {
+                  "tpiu": {
+                    "type": "string",
+                    "description": "The TPIU object of OpenOCD, for example stm32f3x.tpiu. The default is the only one that tpiu names lists."
+                  },
+                  "traceClock": {
+                    "type": "number",
+                    "minimum": 1,
+                    "description": "The trace clock (TRACECLKIN) in Hz: usually the core clock of the running firmware."
+                  },
+                  "pinFrequency": {
+                    "type": "number",
+                    "minimum": 1,
+                    "description": "The data rate of the SWO pin in Hz. The default is the highest rate of the adapter."
+                  },
+                  "ports": {
+                    "type": "array",
+                    "description": "The stimulus ports. The default is port 0 as stdout.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "port"
+                      ],
+                      "properties": {
+                        "port": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 31,
+                          "description": "The stimulus port."
+                        },
+                        "category": {
+                          "type": "string",
+                          "default": "stdout",
+                          "description": "The category of the output events."
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -140,7 +186,7 @@
               },
               "tclAddress": {
                 "type": "string",
-                "description": "The address of the Tcl port of OpenOCD, as host:port. rtt needs it."
+                "description": "The address of the Tcl port of OpenOCD, as host:port. rtt and swo need it."
               },
               "rtt": {
                 "type": "object",
@@ -189,6 +235,52 @@
                           "minimum": 1,
                           "maximum": 65535,
                           "description": "The TCP port of the RTT server. The default is a free port of this computer."
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "swo": {
+                "type": "object",
+                "description": "Show the writes to ITM stimulus ports as output, through SWO. The debug adapter sets up the TPIU of OpenOCD and decodes the ITM packets. Needs tclAddress.",
+                "required": [
+                  "traceClock"
+                ],
+                "properties": {
+                  "tpiu": {
+                    "type": "string",
+                    "description": "The TPIU object of OpenOCD, for example stm32f3x.tpiu. The default is the only one that tpiu names lists."
+                  },
+                  "traceClock": {
+                    "type": "number",
+                    "minimum": 1,
+                    "description": "The trace clock (TRACECLKIN) in Hz: usually the core clock of the running firmware."
+                  },
+                  "pinFrequency": {
+                    "type": "number",
+                    "minimum": 1,
+                    "description": "The data rate of the SWO pin in Hz. The default is the highest rate of the adapter."
+                  },
+                  "ports": {
+                    "type": "array",
+                    "description": "The stimulus ports. The default is port 0 as stdout.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "port"
+                      ],
+                      "properties": {
+                        "port": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 31,
+                          "description": "The stimulus port."
+                        },
+                        "category": {
+                          "type": "string",
+                          "default": "stdout",
+                          "description": "The category of the output events."
                         }
                       }
                     }

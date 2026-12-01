@@ -83,6 +83,21 @@ tasks:
     cmds:
       - cargo test --workspace --all-features -- --ignored --skip hardware_ {{.CLI_ARGS}}
 
+  firmware:build:
+    desc: Build the test firmware of the STM32F3 Discovery for the hardware tests
+    summary: |
+      The firmware is a workspace of its own in firmware/stm32f3-test/. It needs the Rust
+      target thumbv7em-none-eabihf (rustup target add thumbv7em-none-eabihf). The ELF file is
+      firmware/stm32f3-test/target/thumbv7em-none-eabihf/release/stm32f3-test.
+    dir: firmware/stm32f3-test
+    preconditions:
+      - sh: rustup target list --installed | grep -q thumbv7em-none-eabihf
+        msg: "target missing - rustup target add thumbv7em-none-eabihf"
+    cmds:
+      - cargo build --release
+      - cargo fmt --check
+      - cargo clippy --release -- -D warnings
+
   fmt:
     desc: Format all Rust sources
     cmds:

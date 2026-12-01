@@ -42,6 +42,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "itm_decode"
+path = "fuzz_targets/itm_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "notifications"
 path = "fuzz_targets/notifications.rs"
 test = false

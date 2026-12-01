@@ -8,6 +8,7 @@
 //! - [`client`]: typed commands on top of the Tcl-RPC client.
 //! - [`control`]: target control for hardware tests, with OpenOCD and probe-rs as backends.
 //! - [`config`]: catalogue of the config scripts that OpenOCD can find.
+//! - [`itm`]: a decoder for the ITM packets that SWO carries.
 //! - `process` (feature `process`): start, supervision and stop of an OpenOCD process.
 //! - `svd` (feature `svd`): peripheral registers from CMSIS-SVD files.
 //!
@@ -49,6 +50,7 @@
 pub mod client;
 pub mod config;
 pub mod control;
+pub mod itm;
 #[cfg(feature = "process")]
 pub mod process;
 #[cfg(feature = "svd")]

@@ -60,6 +60,7 @@ rustix = { workspace = true, optional = true, features = ["process"] }
 win32job = { workspace = true, optional = true }
 
 [dev-dependencies]
+async-io.workspace = true
 async-net.workspace = true
 proptest.workspace = true
 tokio = { workspace = true, features = ["rt"] }

@@ -23,22 +23,29 @@ OpenOCD 0.12.0 stops with "buffer overflow detected".
 
 ## What the job does
 
-1. It checks out the commit and installs stable Rust.
+1. It checks out the commit and installs stable Rust with the target
+   `thumbv7em-none-eabihf`.
 2. It selects the profile of the board.
 3. It runs the probe-rs tests of the board (`probe_rs::hardware_<board>_*`). These tests
    open the adapter themselves. Thus they run before OpenOCD starts.
-4. It starts OpenOCD with the profile on the Tcl port of the profile. The job disables the
+4. For the STM32F3 Discovery, it builds the test firmware in `firmware/stm32f3-test/`.
+5. It runs the tests of the board that start their own OpenOCD
+   (`board::hardware_<board>_*`), one test at a time. They also run before the OpenOCD of
+   the job starts, because the adapter takes one OpenOCD at a time.
+6. It starts OpenOCD with the profile on the Tcl port of the profile. The job disables the
    GDB port and the Telnet port of OpenOCD. Then it waits for the Tcl port.
-5. It runs `ocdctl status` against this OpenOCD.
-6. It runs the tests of the board that use OpenOCD (`hardware_<board>_*`).
-7. It stops OpenOCD and waits until the process exits. This step always runs.
-8. It uploads the OpenOCD log as the artifact `openocd-log-<profile>`.
+7. It runs `ocdctl status` against this OpenOCD.
+8. It runs the other tests of the board that use OpenOCD (`hardware_<board>_*`).
+9. It stops OpenOCD and waits until the process exits. This step always runs.
+10. It uploads the OpenOCD log as the artifact `openocd-log-<profile>`.
 
-The board name in the test names is `stm32f3discovery` or `mkrwifi1010`. The test
-`probe_rs::hardware_stm32f3discovery_reads_and_resets` exists. The SAMD21 board has no
-test yet. If no test matches the filter, the step passes. Thus a green SAMD21 run shows
-only two facts: OpenOCD opened its Tcl port with the profile, and `ocdctl status` exited
-with code 0.
+The board name in the test names is `stm32f3discovery` or `mkrwifi1010`. The STM32F3
+Discovery has the test `probe_rs::hardware_stm32f3discovery_reads_and_resets` and the
+tests `board::hardware_stm32f3discovery_*`. The `board` tests write the test firmware to
+flash when the board does not run it, and one of them always writes it. The SAMD21 board
+has no test yet. If no test matches the filter, the step passes. Thus a green SAMD21 run
+shows only two facts: OpenOCD opened its Tcl port with the profile, and `ocdctl status`
+exited with code 0.
 
 The other live tests expect the dummy adapter and no target. The job does not run them.
 The `live tests (OpenOCD)` job of `ci.yml` runs them.
@@ -48,7 +55,8 @@ The `live tests (OpenOCD)` job of `ci.yml` runs them.
 - Linux on x64 or arm64.
 - OpenOCD 0.12.0 or later on `PATH`. The job does not install software, because the
   runner keeps its state between jobs.
-- `rustup` for the runner user. The job installs the stable toolchain with it.
+- `rustup` for the runner user. The job installs the stable toolchain and the target
+  `thumbv7em-none-eabihf` with it.
 - A C compiler and `pkg-config`, for the build of the dependencies.
 - Access to the USB adapters for the runner user. The OpenOCD package installs the udev
   rules `60-openocd.rules`. These rules give the group `plugdev` access to the adapters.
@@ -166,5 +174,6 @@ gh workflow run hardware.yml --ref main -f board=stm32f3-stlink
 4. Add the name to the labels in `.github/actionlint.yaml`.
 5. Add the label to the runner. You can add a label in the runner settings on GitHub.
 6. Name the tests of the board `hardware_<board>_<what>`. Mark each test with
-   `#[ignore]`. Put tests that open the adapter themselves in the `probe_rs` module.
+   `#[ignore]`. Put tests that open the adapter themselves in the `probe_rs` module, and
+   tests that start their own OpenOCD in the `board` module.
 7. Add a row to the table in this guide.

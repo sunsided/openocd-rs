@@ -1,0 +1,6 @@
+[build]
+target = "thumbv7em-none-eabihf"
+
+[target.thumbv7em-none-eabihf]
+# `link.x` of cortex-m-rt includes `memory.x` of this crate (see `build.rs`).
+rustflags = ["-C", "link-arg=-Tlink.x"]

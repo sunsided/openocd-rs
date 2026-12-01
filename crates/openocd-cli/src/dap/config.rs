@@ -4,7 +4,7 @@
 //! the debug adapter does not know, for example `type`, `request` and `name`, are ignored.
 //! The README of `openocd-cli` has the schema.
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU32};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, de};
@@ -35,6 +35,10 @@ pub struct Launch {
     /// The RTT channels to show as output.
     #[serde(default)]
     pub rtt: Option<Rtt>,
+
+    /// The ITM stimulus ports to show as output, through SWO.
+    #[serde(default)]
+    pub swo: Option<Swo>,
 }
 
 /// The arguments of `attach`.
@@ -55,6 +59,47 @@ pub struct Attach {
     /// The RTT channels to show as output. Needs `tclAddress`.
     #[serde(default)]
     pub rtt: Option<Rtt>,
+
+    /// The ITM stimulus ports to show as output, through SWO. Needs `tclAddress`.
+    #[serde(default)]
+    pub swo: Option<Swo>,
+}
+
+/// The SWO setup of a debug run: the TPIU of OpenOCD, the clocks, and which ITM stimulus
+/// ports go to the DAP client.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Swo {
+    /// The name of the TPIU object of OpenOCD, for example `stm32f3x.tpiu`. `None`
+    /// selects the only one that `tpiu names` lists.
+    #[serde(default)]
+    pub tpiu: Option<String>,
+
+    /// The frequency of the trace clock (`TRACECLKIN`) in Hz: usually the core clock of
+    /// the running firmware.
+    pub trace_clock: NonZeroU32,
+
+    /// The data rate of the SWO pin in Hz. `None` lets the adapter select its highest
+    /// rate.
+    #[serde(default)]
+    pub pin_frequency: Option<NonZeroU32>,
+
+    /// The stimulus ports. Without the field, port 0 goes to `stdout`; an empty list sends
+    /// no port.
+    #[serde(default = "default_swo_ports")]
+    pub ports: Vec<SwoPort>,
+}
+
+/// One ITM stimulus port that goes to the DAP client.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwoPort {
+    /// The stimulus port, 0 to 31.
+    pub port: u8,
+
+    /// The category of the DAP `output` events. The default is `stdout`.
+    #[serde(default = "default_category")]
+    pub category: String,
 }
 
 /// The RTT setup of a debug run: where OpenOCD searches the control block, and which
@@ -106,6 +151,14 @@ fn default_rtt_channels() -> Vec<RttChannel> {
     vec![RttChannel {
         channel: 0,
         port: None,
+        category: default_category(),
+    }]
+}
+
+/// Returns stimulus port 0 as `stdout`.
+fn default_swo_ports() -> Vec<SwoPort> {
+    vec![SwoPort {
+        port: 0,
         category: default_category(),
     }]
 }
@@ -301,6 +354,29 @@ mod tests {
         assert_eq!(parse_number("0X1f"), Some(31));
         assert_eq!(parse_number(" 42 "), Some(42));
         assert_eq!(parse_number("0x"), None);
+    }
+
+    /// The SWO setup has defaults for the TPIU, the pin frequency and the ports.
+    #[test]
+    fn swo_is_read() {
+        let launch: Launch = read(&json!({ "swo": { "traceClock": 8_000_000 } })).unwrap();
+        let attach: Attach = read(&json!({
+            "swo": { "tpiu": "stm32f3x.tpiu", "traceClock": 72_000_000, "pinFrequency": 2_000_000,
+                     "ports": [{ "port": 1, "category": "itm1" }] },
+        }))
+        .unwrap();
+        let wrong = read::<Launch>(&json!({ "swo": { "traceClock": 0 } }));
+
+        let swo = launch.swo.unwrap();
+        assert_eq!(swo.tpiu, None);
+        assert_eq!(swo.trace_clock.get(), 8_000_000);
+        assert_eq!(swo.pin_frequency, None);
+        assert_eq!(swo.ports, default_swo_ports());
+        let swo = attach.swo.unwrap();
+        assert_eq!(swo.tpiu.as_deref(), Some("stm32f3x.tpiu"));
+        assert_eq!(swo.pin_frequency.map(NonZeroU32::get), Some(2_000_000));
+        assert_eq!(swo.ports[0].category, "itm1");
+        assert!(wrong.is_err(), "a trace clock of 0 Hz was accepted");
     }
 
     /// The configurations take the fields of a DAP client and ignore the others.

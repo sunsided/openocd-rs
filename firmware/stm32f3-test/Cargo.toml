@@ -1,0 +1,53 @@
+[package]
+name = "stm32f3-test"
+description = "Test firmware for the STM32F3 Discovery board: the hardware tests of openocd-rs flash it"
+version = "0.0.0"
+authors = ["Markus Mayer"]
+license = "EUPL-1.2 OR MIT OR Apache-2.0"
+edition = "2024"
+# `ptr::with_exposed_provenance_mut` in a `const` needs Rust 1.91.
+rust-version = "1.91"
+publish = false
+
+# A firmware for `thumbv7em-none-eabihf` (see `.cargo/config.toml`). It is a workspace of
+# its own: the root workspace builds for the host, and its lints, tests and cargo-deny do
+# not reach this crate.
+[workspace]
+
+[dependencies]
+# `critical-section-single-core` gives rtt-target its critical section on this one core.
+cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7.5"
+panic-halt = "1.0.0"
+rtt-target = "0.6.2"
+
+[[bin]]
+name = "stm32f3-test"
+test = false
+bench = false
+
+# The tests read the symbols of the firmware, and GDB shows its locals: keep the debug
+# information. The debug information does not go to the flash.
+[profile.release]
+debug = 2
+codegen-units = 1
+lto = true
+opt-level = "s"
+
+[profile.dev]
+opt-level = "s"
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_docs_in_private_items = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+unwrap_used = "deny"
+indexing_slicing = "deny"
+as_conversions = "deny"

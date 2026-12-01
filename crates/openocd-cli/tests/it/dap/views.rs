@@ -383,7 +383,19 @@ fn evaluate_is_read_only() {
     ] {
         dap.wait_stderr(command);
     }
-    let stderr = dap.stderr();
+    // Each evaluation sends "off" and then "on". A separate thread copies the log, so
+    // wait until each "off" has its "on" before the order is checked.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let stderr = loop {
+        let stderr = dap.stderr();
+        let off = stderr.matches("may-write-memory off").count();
+        if stderr.matches("may-write-memory on").count() >= off
+            || std::time::Instant::now() > deadline
+        {
+            break stderr;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
     assert!(
         stderr.rfind("may-write-memory on") > stderr.rfind("may-write-memory off"),
         "{stderr}"

@@ -14,7 +14,7 @@ use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, forward_to_deserialize_any};
 use serde_json::Value;
 
-use super::{Attach, Launch, Rtt, RttChannel, read};
+use super::{Attach, Launch, Rtt, RttChannel, Swo, SwoPort, read};
 
 /// The fields that the DAP client always sends and the debug adapter does not use.
 const CLIENT_FIELDS: [&str; 3] = ["type", "request", "name"];
@@ -119,7 +119,7 @@ fn debugger() -> Value {
 }
 
 /// The attributes of `launch` and `attach` have the field names of the debug adapter,
-/// also in `rtt` and its channels.
+/// also in `rtt` and its channels and in `swo` and its ports.
 #[test]
 fn attributes_have_the_field_names() {
     let attributes = &debugger()["configurationAttributes"];
@@ -137,6 +137,15 @@ fn attributes_have_the_field_names() {
             keys(&rtt["channels"]["items"]["properties"]),
             fields::<RttChannel>(),
             "rtt.channels"
+        );
+
+        let swo = &request["swo"]["properties"];
+
+        assert_eq!(keys(swo), fields::<Swo>(), "{name}.swo");
+        assert_eq!(
+            keys(&swo["ports"]["items"]["properties"]),
+            fields::<SwoPort>(),
+            "swo.ports"
         );
     }
 }

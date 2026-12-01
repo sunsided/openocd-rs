@@ -228,27 +228,32 @@ impl DebugAdapter<'_> {
             self.start_rtt(rtt).await;
         }
 
+        if let Some(swo) = &launch.swo {
+            self.start_swo(swo).await;
+        }
+
         Ok(body)
     }
 
     /// Answers `attach`: connects GDB to the GDB port of a running OpenOCD instance. With
-    /// `rtt`, sets up RTT through the Tcl port at `tclAddress`.
+    /// `rtt` or `swo`, sets up RTT or SWO through the Tcl port at `tclAddress`.
     ///
     /// # Errors
     ///
-    /// A [`Failure`] when the configuration is invalid, `rtt` comes without
-    /// `tclAddress`, GDB does not connect, or the RTT setup fails.
+    /// A [`Failure`] when the configuration is invalid, `rtt` or `swo` comes without
+    /// `tclAddress`, GDB does not connect, or the Tcl port does not accept a connection.
     pub(super) async fn attach(&mut self, arguments: &Value) -> Result<Value, Failure> {
         let attach: Attach = config::read(arguments)?;
-        let rtt = match (&attach.rtt, &attach.tcl_address) {
-            (Some(rtt), Some(address)) => Some((rtt, address.clone())),
-            (Some(_), None) => {
+        let output = attach.rtt.is_some() || attach.swo.is_some();
+        let address = match (output, &attach.tcl_address) {
+            (true, Some(address)) => Some(address.clone()),
+            (true, None) => {
                 return Err(Failure::new(
                     Kind::Usage,
-                    "rtt in attach needs tclAddress, the Tcl port of the OpenOCD instance",
+                    "rtt or swo in attach needs tclAddress, the Tcl port of the OpenOCD instance",
                 ));
             }
-            (None, _) => None,
+            (false, _) => None,
         };
         self.require_start()?;
 
@@ -256,7 +261,7 @@ impl DebugAdapter<'_> {
             .connect(attach.program.as_deref(), &attach.gdb_address)
             .await?;
 
-        if let Some((rtt, address)) = rtt {
+        if let Some(address) = address {
             let setup = Setup {
                 binary: self.options.openocd.as_ref(),
                 search: &self.options.search,
@@ -264,7 +269,14 @@ impl DebugAdapter<'_> {
                 gdb: Port::Disabled,
             };
             self.instance = Some(Instance::open(&Plan::Attach(address), &setup).await?);
-            self.start_rtt(rtt).await;
+
+            if let Some(rtt) = &attach.rtt {
+                self.start_rtt(rtt).await;
+            }
+
+            if let Some(swo) = &attach.swo {
+                self.start_swo(swo).await;
+            }
         }
 
         Ok(body)

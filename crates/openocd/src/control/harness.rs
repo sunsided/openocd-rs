@@ -39,7 +39,9 @@
 //! if OpenOCD writes that output to a pipe without a delay.
 //!
 //! RTT data does not arrive in the log. OpenOCD serves each RTT channel on a TCP port
-//! ([`Client::rtt_server_start`]). This module has no marker wait for that port.
+//! ([`Client::rtt_server_start`]). This module has no marker wait for that port. The
+//! example `hil_stm32f3discovery` waits for a marker on RTT; it was run on an STM32F3
+//! Discovery.
 
 use std::collections::VecDeque;
 use std::fmt;
