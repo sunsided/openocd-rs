@@ -123,7 +123,8 @@ the bootloader version (`BOOTVER`).
 
 Skip this step if the bootloader is already 1.11.
 
-1. Copy `BOOTUPDATEAPP_Pemicro_v111.SDA` from the CD to the root of `BOOTLOADER`.
+1. Copy `BOOTUPDATEAPP_Pemicro_v111.SDA` from the CD to the root of `BOOTLOADER`. Copy
+   only this `.SDA` file, extracted from its ZIP (step 2), never a ZIP archive.
 2. Open `LASTSTAT.TXT` on the drive and check that the programming was successful. Open
    it again if it shows old text.
 3. Eject the drive in Windows.
@@ -155,7 +156,9 @@ done directly on Linux, but keep the VM image for other old boards.
 lsusb -d 1366:
 ```
 
-shows a SEGGER J-Link (on this board `1366:1015`). OpenOCD connects with:
+lists the SEGGER devices; the board is a new entry `J-Link`. Its product ID depends on the
+firmware build (`1366:1015` on this FRDM-KL25Z, `1366:0101` on an FRDM-KL26Z with an older
+build). OpenOCD connects with:
 
 ```bash
 openocd -f interface/jlink.cfg -c "transport select swd" -f target/kl25.cfg
