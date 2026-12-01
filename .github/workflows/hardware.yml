@@ -116,7 +116,10 @@ jobs:
       # The probe-rs tests open the adapter themselves. Thus they run before OpenOCD
       # starts. The probe-rs backend opens the first adapter that it finds: connect only
       # one board to each runner machine. If no test matches the filter, the step passes.
+      # The profile `stm32f3-stlinkv3` skips the step: the onboard ST-LINK/V2 can stay
+      # connected next to the STLINK-V3, and probe-rs could open the wrong one.
       - name: Board tests without OpenOCD (probe-rs)
+        if: env.STM32F3_ADAPTER != 'stlink-v3'
         run: |
           cargo test -p openocd --features probe-rs,probe-rs/builtin-targets --test it -- \
             --ignored "probe_rs::hardware_${TEST_BOARD}_"

@@ -17,7 +17,7 @@ Each profile is a runner label and an option of the `board` input of the workflo
 |---|---|---|---|---|
 | `samd21-cmsis-dap` | Arduino MKR WiFi 1010 (SAMD21) | CMSIS-DAP v1 | `-f interface/cmsis-dap.cfg -c "transport select swd" -f target/at91samdXX.cfg` | 16666 |
 | `stm32f3-stlink` | STM32F3 Discovery | onboard ST-LINK/V2 (USB `0483:3748`) | `-f board/stm32f3discovery.cfg` | 16667 |
-| `stm32f3-stlinkv3` | STM32F3 Discovery | external STLINK-V3 (USB `0483:374f`) with SWO | `-f interface/stlink.cfg -c "hla_vid_pid <STLINK-V3 IDs>" -f target/stm32f3x.cfg` | 16668 |
+| `stm32f3-stlinkv3` | STM32F3 Discovery | external STLINK-V3 (USB `0483:374e`, `374f`, `3753` or `3754`) with SWO | `-f interface/stlink.cfg -c "hla_vid_pid <STLINK-V3 IDs>" -f target/stm32f3x.cfg` | 16668 |
 
 The two STM32F3 profiles use the same board. The onboard ST-LINK/V2 has no SWO: the
 solder bridge SB10 that connects PB3 to its SWO input is open (user manual UM1570). The

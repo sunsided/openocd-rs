@@ -150,7 +150,14 @@ fn board() -> Builder {
 
     let builder = builder.config(STLINK[0]).command(STLINK_V3_IDS);
     let builder = match env::var("STM32F3_ADAPTER_SERIAL") {
-        Ok(serial) => builder.command(format!("adapter serial {serial}")),
+        Ok(serial) => {
+            // The serial number goes into a Tcl command: only letters and digits pass.
+            assert!(
+                !serial.is_empty() && serial.chars().all(|c| c.is_ascii_alphanumeric()),
+                "STM32F3_ADAPTER_SERIAL must have only letters and digits: {serial:?}"
+            );
+            builder.command(format!("adapter serial {serial}"))
+        }
         Err(_) => builder,
     };
 
