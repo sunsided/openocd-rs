@@ -46,7 +46,7 @@ serde = { version = "1", features = ["derive"] }
 # element. `roxmltree` must stay on the version of `svd-parser`: its `Parse` trait takes a
 # `roxmltree::Node`.
 svd-parser = { version = "0.14.10", features = ["derive-from"] }
-roxmltree = "0.20"
+roxmltree = "0.21"
 serde_json = "1"
 
 # Property tests. `std` keeps the regex strategies and the regression files. The default
